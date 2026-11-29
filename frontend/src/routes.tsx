@@ -17,6 +17,8 @@ import AdminLayout from "./components/AdminLayout";
 import NewSale from "./pages/Admin/Sales/NewSale";
 import Sales from "./pages/Admin/Sales/Sales";
 import SaleDetails from "./pages/Admin/Sales/SaleDetails";
+import Suppliers from "./pages/Admin/Suppliers";
+import RawMaterials from "./pages/Admin/RawMaterials";
 
 export const router = createBrowserRouter([
   {
@@ -69,7 +71,9 @@ export const router = createBrowserRouter([
       { path: "orders", Component: Orders },
       { path: "sales/new", Component: NewSale },
       { path: "sales", Component: Sales},
-      { path: "sales/:id", Component: SaleDetails }
+      { path: "sales/:id", Component: SaleDetails },
+      { path: "suppliers", Component: Suppliers },
+      { path: "raw-materials", Component: RawMaterials },
     ],
   },
   {
