@@ -413,6 +413,11 @@ const updateOrderStatus = asyncHandler(async (req, res) => {
   }
 
   order.orderStatus = updatedStatus;
+
+  if (updatedStatus === "delivered") {
+    order.deliveredAt = new Date();
+  }
+
   await order.save();
 
   return res

@@ -40,6 +40,7 @@ interface IOrder {
 
   orderStatus: OrderStatus;
   paymentStatus: PaymentStatus;
+  deliveredAt?: Date;
 
   totalCost?: number;
   grossProfit?: number;
@@ -204,6 +205,13 @@ const orderSchema = new Schema<IOrder, Model<IOrder>>(
       required: true,
     },
 
+    // Revenue reporting recognizes online sales when the order is delivered.
+    // This is intentionally separate from paymentStatus because delivery and
+    // payment are different business events.
+    deliveredAt: {
+      type: Date,
+    },
+
     shippingAddressSnapshot: {
       type: shippingAddressSnapshotSchema,
       required: true,
@@ -229,5 +237,6 @@ const orderSchema = new Schema<IOrder, Model<IOrder>>(
 orderSchema.index({ orderedBy: 1 });
 orderSchema.index({ createdAt: -1 });
 orderSchema.index({ orderStatus: 1 });
+orderSchema.index({ orderStatus: 1, deliveredAt: -1, paymentStatus: 1 });
 
 export const Order = mongoose.model<IOrder>("Order", orderSchema);
