@@ -49,7 +49,8 @@ const createOrder = asyncHandler(async (req, res) => {
         { variantId: string; quantity: number }
       >();
 
-      let totalAmount = 0;
+      let totalAmountPaise = 0;
+      let totalCostPaise = 0;
 
       for (const item of items) {
         const { productId, variantId, quantity } = item;
@@ -88,8 +89,30 @@ const createOrder = asyncHandler(async (req, res) => {
           throw new ApiError(400, `Insufficient stock for ${product.name}`);
         }
 
-        const subtotal = variant.price * quantity;
-        totalAmount += subtotal;
+        // Capture the variant's average cost before stock deduction.
+        const rawUnitCost = Number(variant.averageCostPerUnit);
+
+        if (!Number.isFinite(rawUnitCost) || rawUnitCost <= 0) {
+          throw new ApiError(
+            409,
+            `Cannot place order for ${product.name} (${variant.volume} ml): ` +
+              "average inventory cost is missing or zero. " +
+              "Initialize its opening inventory valuation first."
+          );
+        }
+
+        const unitCost =
+          Math.round((rawUnitCost + Number.EPSILON) * 10000) / 10000;
+
+        const itemSubtotalPaise =
+          Math.round(Number(variant.price) * 100) * quantity;
+
+        const itemTotalCostPaise = Math.round(unitCost * quantity * 100);
+
+        const itemGrossProfitPaise = itemSubtotalPaise - itemTotalCostPaise;
+
+        totalAmountPaise += itemSubtotalPaise;
+        totalCostPaise += itemTotalCostPaise;
 
         orderItems.push({
           product: product._id,
@@ -98,11 +121,17 @@ const createOrder = asyncHandler(async (req, res) => {
           volume: variant.volume,
           price: variant.price,
           quantity,
+
+          // Cost snapshot
+          unitCost,
+          totalCost: itemTotalCostPaise / 100,
+          grossProfit: itemGrossProfitPaise / 100,
         });
 
+        
         const key = variant._id.toString();
         const existing = stockRequirements.get(key);
-
+        
         if (existing) {
           existing.quantity += quantity;
         } else {
@@ -112,12 +141,18 @@ const createOrder = asyncHandler(async (req, res) => {
           });
         }
       }
-
+      
+      const totalAmount = totalAmountPaise / 100;
+      const totalCost = totalCostPaise / 100;
+      const grossProfit = (totalAmountPaise - totalCostPaise) / 100;
+      
       const [order] = await Order.create(
         [
           {
             orderedBy: req.user._id,
             totalAmount,
+            totalCost,
+            grossProfit,
             orderStatus: "pending",
             paymentStatus: "pending",
             shippingAddressSnapshot: {
@@ -277,19 +312,18 @@ const getOrderIdParam = (orderId: string | string[]) => {
 };
 
 const cancelOrder = asyncHandler(async (req, res) => {
-    const orderId = getOrderIdParam(req.params.orderId);
+  const orderId = getOrderIdParam(req.params.orderId);
 
-    await cancelOrderAndRestoreStock(
-        orderId,
-        req.user._id.toString(),
-        req.user._id.toString()
-    );
+  await cancelOrderAndRestoreStock(
+    orderId,
+    req.user._id.toString(),
+    req.user._id.toString()
+  );
 
-    return res.status(200).json(
-        new ApiResponse(200, null, "Order cancelled successfully")
-    );
+  return res
+    .status(200)
+    .json(new ApiResponse(200, null, "Order cancelled successfully"));
 });
-
 
 // Admin controllers
 
@@ -330,64 +364,65 @@ const getAllOrders = asyncHandler(async (req, res) => {
 });
 
 const updateOrderStatus = asyncHandler(async (req, res) => {
-    const orderId = getOrderIdParam(req.params.orderId);
-    const { updatedStatus } = req.body;
+  const orderId = getOrderIdParam(req.params.orderId);
+  const { updatedStatus } = req.body;
 
-    const allowedStatuses = [
-        "pending",
-        "packed",
-        "shipped",
-        "delivered",
-        "cancelled",
-    ];
+  const allowedStatuses = [
+    "pending",
+    "packed",
+    "shipped",
+    "delivered",
+    "cancelled",
+  ];
 
-    if (!allowedStatuses.includes(updatedStatus)) {
-        throw new ApiError(400, "Invalid order status");
-    }
+  if (!allowedStatuses.includes(updatedStatus)) {
+    throw new ApiError(400, "Invalid order status");
+  }
 
-    if (updatedStatus === "cancelled") {
-        await cancelOrderAndRestoreStock(
-            orderId,
-            req.user._id.toString()
-        );
+  if (updatedStatus === "cancelled") {
+    await cancelOrderAndRestoreStock(orderId, req.user._id.toString());
 
-        return res.status(200).json(
-            new ApiResponse(
-                200,
-                { orderStatus: "cancelled" },
-                "Order cancelled successfully"
-            )
-        );
-    }
-
-    const order = await Order.findById(orderId);
-
-    if (!order) {
-        throw new ApiError(404, "Order not found");
-    }
-
-    const validTransitions: Record<string, string[]> = {
-        pending: ["packed"],
-        packed: ["shipped"],
-        shipped: ["delivered"],
-    };
-
-    if (!validTransitions[order.orderStatus]?.includes(updatedStatus)) {
-        throw new ApiError(
-            400,
-            `Cannot change status from ${order.orderStatus} to ${updatedStatus}`
-        );
-    }
-
-    order.orderStatus = updatedStatus;
-    await order.save();
-
-    return res.status(200).json(
+    return res
+      .status(200)
+      .json(
         new ApiResponse(
-            200,
-            { orderStatus: order.orderStatus },
-            "Order status updated successfully"
+          200,
+          { orderStatus: "cancelled" },
+          "Order cancelled successfully"
         )
+      );
+  }
+
+  const order = await Order.findById(orderId);
+
+  if (!order) {
+    throw new ApiError(404, "Order not found");
+  }
+
+  const validTransitions: Record<string, string[]> = {
+    pending: ["packed"],
+    packed: ["shipped"],
+    shipped: ["delivered"],
+  };
+
+  if (!validTransitions[order.orderStatus]?.includes(updatedStatus)) {
+    throw new ApiError(
+      400,
+      `Cannot change status from ${order.orderStatus} to ${updatedStatus}`
+    );
+  }
+
+  order.orderStatus = updatedStatus;
+  await order.save();
+
+  return res
+    .status(200)
+    .json(
+      new ApiResponse(
+        200,
+        { orderStatus: order.orderStatus },
+        "Order status updated successfully"
+      )
     );
 });
 

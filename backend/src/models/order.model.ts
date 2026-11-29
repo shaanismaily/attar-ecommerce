@@ -25,10 +25,14 @@ interface IOrderItem {
   volume: number;
   price: number;
   quantity: number;
+
+  unitCost?: number;
+  totalCost?: number;
+  grossProfit?: number;
 }
 
 interface IOrder {
-  _id: Types.ObjectId,
+  _id: Types.ObjectId;
 
   orderedBy: Types.ObjectId;
 
@@ -36,6 +40,9 @@ interface IOrder {
 
   orderStatus: OrderStatus;
   paymentStatus: PaymentStatus;
+
+  totalCost?: number;
+  grossProfit?: number;
 
   shippingAddressSnapshot: IShippingAddressSnapshot;
 
@@ -133,7 +140,6 @@ const orderItemSchema = new Schema<IOrderItem>(
       type: Number,
       required: true,
     },
-
     price: {
       type: Number,
       required: true,
@@ -144,6 +150,19 @@ const orderItemSchema = new Schema<IOrderItem>(
       type: Number,
       required: true,
       min: 1,
+    },
+    unitCost: {
+      type: Number,
+      min: 0,
+    },
+
+    totalCost: {
+      type: Number,
+      min: 0,
+    },
+
+    grossProfit: {
+      type: Number,
     },
   },
   { _id: false }
@@ -161,6 +180,14 @@ const orderSchema = new Schema<IOrder, Model<IOrder>>(
       type: Number,
       required: true,
       min: 0,
+    },
+    totalCost: {
+      type: Number,
+      min: 0,
+    },
+
+    grossProfit: {
+      type: Number,
     },
 
     orderStatus: {
