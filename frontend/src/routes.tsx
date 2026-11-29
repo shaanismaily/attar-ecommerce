@@ -2,11 +2,7 @@ import { createBrowserRouter } from "react-router-dom";
 import Root from "./Root";
 import Login from "./components/Login";
 import Signup from "./components/Signup";
-import { 
-    Home,
-    Shop,
-    ProductDetailPage,
-} from "./pages";
+import { Home, Shop, ProductDetailPage } from "./pages";
 import Cart from "./pages/Cart/Cart";
 import Checkout from "./pages/Checkout/Checkout";
 import { AdminProtected, Protected } from "./components/AuthLayout";
@@ -18,64 +14,70 @@ import Dashboard from "./pages/Admin/Dashboard";
 import Categories from "./pages/Admin/Categories";
 import Orders from "./pages/Admin/Orders";
 import AdminLayout from "./components/AdminLayout";
+import NewSale from "./pages/Admin/Sales/NewSale";
+import Sales from "./pages/Admin/Sales/Sales";
+import SaleDetails from "./pages/Admin/Sales/SaleDetails";
 
 export const router = createBrowserRouter([
-    {
-        path: "/",
-        Component: Root,
-        children: [
-            {index: true, Component: Home},
-            { path: "shop", Component: Shop },
-            { path: "product/:slug", Component: ProductDetailPage },
-            { path: "cart", Component: Cart },
-            { path: "about", Component: About },
-            { path: "contact", Component: Contact },
-            {
-                path: "checkout",
-                element: (
-                    <Protected authentication={true}>
-                        <Checkout />
-                    </Protected>
-                )
-            },
-            {
-                path: "dashboard",
-                element: (
-                    <Protected authentication={true}>
-                        <UserDashboard />
-                    </Protected>
-                )
-            },
-            {
-                path: "dashboard/:section",
-                element: (
-                    <Protected authentication={true}>
-                        <UserDashboard />
-                    </Protected>
-                )
-            },
-        ]
-    },
-    {
-        path: "/admin",
+  {
+    path: "/",
+    Component: Root,
+    children: [
+      { index: true, Component: Home },
+      { path: "shop", Component: Shop },
+      { path: "product/:slug", Component: ProductDetailPage },
+      { path: "cart", Component: Cart },
+      { path: "about", Component: About },
+      { path: "contact", Component: Contact },
+      {
+        path: "checkout",
         element: (
-            <AdminProtected>
-                <AdminLayout />
-            </AdminProtected>
+          <Protected authentication={true}>
+            <Checkout />
+          </Protected>
         ),
-        children: [
-            { index: true, Component: Dashboard },
-            { path: "products", Component: Products },
-            { path: "categories", Component: Categories },
-            { path: "orders", Component: Orders },
-        ],
-    },
-    {
-        path: "/login",
-        Component: Login,
-    },
-    {
-        path: "/register",
-        Component: Signup
-    }
-])
+      },
+      {
+        path: "dashboard",
+        element: (
+          <Protected authentication={true}>
+            <UserDashboard />
+          </Protected>
+        ),
+      },
+      {
+        path: "dashboard/:section",
+        element: (
+          <Protected authentication={true}>
+            <UserDashboard />
+          </Protected>
+        ),
+      },
+    ],
+  },
+  {
+    path: "/admin",
+    element: (
+      <AdminProtected>
+        <AdminLayout />
+      </AdminProtected>
+    ),
+    children: [
+      { index: true, Component: Dashboard },
+      { path: "products", Component: Products },
+      { path: "categories", Component: Categories },
+      { path: "orders", Component: Orders },
+      { path: "sales/new", Component: NewSale },
+      { path: "sales", Component: Sales},
+      { path: "sales/:id", Component: SaleDetails }
+    ],
+  },
+  {
+    path: "/login",
+    Component: Login,
+  },
+  {
+    path: "/register",
+    Component: Signup,
+  },
+]);
