@@ -37,6 +37,7 @@ import rawMaterialRouter from "./routes/rawMaterial.routes.js"
 import supplierRouter from "./routes/supplier.routes.js"
 import saleRouter from "./routes/sale.routes.js";
 import expenseRouter from "./routes/expense.routes.js";
+import reportRouter from "./routes/report.routes.js";
 
 
 app.use("/api/v1", healthcheckRouter)
@@ -53,6 +54,7 @@ app.use("/api/v1/raw-materials", rawMaterialRouter);
 app.use("/api/v1/suppliers", supplierRouter);
 app.use("/api/v1/sales", saleRouter)
 app.use("/api/v1/expenses", expenseRouter);
+app.use("/api/v1/reports", reportRouter);
 
 
 const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
