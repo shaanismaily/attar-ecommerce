@@ -48,8 +48,8 @@ const navigationGroups = [
   {
     label: "INVENTORY & OPERATIONS",
     items: [
-      { to: "/admin/raw-materials", label: "Raw Materials", icon: FlaskConical, end: true, disabled: true },
-      { to: "/admin/suppliers", label: "Suppliers", icon: Truck, end: true, disabled: true },
+      { to: "/admin/raw-materials", label: "Raw Materials", icon: FlaskConical, end: true },
+      { to: "/admin/suppliers", label: "Suppliers", icon: Truck, end: true },
       { to: "/admin/purchases", label: "Purchases", icon: ShoppingBag, end: true, disabled: true },
       { to: "/admin/production", label: "Production", icon: Factory, end: true, disabled: true },
       { to: "/admin/inventory", label: "Inventory", icon: Warehouse, end: true, disabled: true },
