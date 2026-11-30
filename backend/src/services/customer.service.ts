@@ -2,6 +2,8 @@ import { Types } from "mongoose";
 import type { ClientSession } from "mongoose";
 import Customer from "../models/customer.model.js";
 import { ApiError } from "../utils/ApiError.js";
+import { Sale } from "../models/sale.model.js";
+import { Order } from "../models/order.model.js";
 
 interface GetCustomersInput {
   page?: number;
@@ -230,5 +232,194 @@ export const getAllCustomers = async ({
       totalCustomers,
       limit,
     },
+  };
+};
+
+
+export const getCustomerProfile = async (customerId: string) => {
+  if (!Types.ObjectId.isValid(customerId)) {
+    throw new ApiError(400, "Invalid customer ID");
+  }
+
+  const customer = await Customer.findById(customerId)
+    .populate("user", "fullName email")
+    .lean();
+
+  if (!customer) {
+    throw new ApiError(404, "Customer not found");
+  }
+
+  const linkedUser = customer.user as any;
+
+  const userId = linkedUser?._id
+    ? new Types.ObjectId(linkedUser._id.toString())
+    : null;
+
+  // POS sales are completed transactions.
+  const posPromise = Sale.aggregate([
+    {
+      $match: {
+        customer: customer._id,
+      },
+    },
+    {
+      $facet: {
+        summary: [
+          {
+            $group: {
+              _id: null,
+              totalSpent: { $sum: "$totalAmount" },
+              purchaseCount: { $sum: 1 },
+              lastPurchase: { $max: "$createdAt" },
+            },
+          },
+        ],
+        products: [
+          { $unwind: "$items" },
+          {
+            $group: {
+              _id: "$items.productName",
+              quantity: { $sum: "$items.quantity" },
+              revenue: { $sum: "$items.subtotal" },
+            },
+          },
+          { $sort: { quantity: -1 } },
+          { $limit: 10 },
+        ],
+      },
+    },
+  ]);
+
+  // Online revenue is recognized only for delivered and paid orders.
+  const onlinePromise = userId
+    ? Order.aggregate([
+        {
+          $match: {
+            orderedBy: userId,
+            orderStatus: "delivered",
+            paymentStatus: "paid",
+          },
+        },
+        {
+          $facet: {
+            summary: [
+              {
+                $group: {
+                  _id: null,
+                  totalSpent: { $sum: "$totalAmount" },
+                  purchaseCount: { $sum: 1 },
+                  lastPurchase: { $max: "$deliveredAt" },
+                },
+              },
+            ],
+            products: [
+              { $unwind: "$orderItems" },
+              {
+                $group: {
+                  _id: "$orderItems.productName",
+                  quantity: { $sum: "$orderItems.quantity" },
+                  revenue: {
+                    $sum: {
+                      $multiply: [
+                        "$orderItems.price",
+                        "$orderItems.quantity",
+                      ],
+                    },
+                  },
+                },
+              },
+              { $sort: { quantity: -1 } },
+              { $limit: 10 },
+            ],
+          },
+        },
+      ])
+    : Promise.resolve([]);
+
+  const [posResult, onlineResult] = await Promise.all([
+    posPromise,
+    onlinePromise,
+  ]);
+
+  const posSummary = posResult[0]?.summary[0] || {
+    totalSpent: 0,
+    purchaseCount: 0,
+    lastPurchase: null,
+  };
+
+  const onlineSummary = onlineResult[0]?.summary[0] || {
+    totalSpent: 0,
+    purchaseCount: 0,
+    lastPurchase: null,
+  };
+
+  const posProducts = posResult[0]?.products || [];
+  const onlineProducts = onlineResult[0]?.products || [];
+
+  // Combine popular fragrances from both sales channels.
+  const productMap = new Map<
+    string,
+    { productName: string; quantity: number; revenue: number }
+  >();
+
+  for (const product of [...posProducts, ...onlineProducts]) {
+    const productName = String(product._id || "").trim();
+
+    if (!productName) continue;
+
+    const key = productName.toLowerCase();
+    const existing = productMap.get(key);
+
+    if (existing) {
+      existing.quantity += product.quantity;
+      existing.revenue += product.revenue;
+    } else {
+      productMap.set(key, {
+        productName,
+        quantity: product.quantity,
+        revenue: product.revenue,
+      });
+    }
+  }
+
+  const popularProducts = Array.from(productMap.values())
+    .sort((a, b) => b.quantity - a.quantity)
+    .slice(0, 5);
+
+  const posSpent = Number(posSummary.totalSpent || 0);
+  const onlineSpent = Number(onlineSummary.totalSpent || 0);
+
+  const posPurchaseCount = Number(posSummary.purchaseCount || 0);
+  const onlinePurchaseCount = Number(
+    onlineSummary.purchaseCount || 0
+  );
+
+  const purchaseDates = [
+    posSummary.lastPurchase,
+    onlineSummary.lastPurchase,
+  ].filter(Boolean) as Date[];
+
+  const lastPurchase = purchaseDates.length
+    ? new Date(
+        Math.max(...purchaseDates.map((date) => new Date(date).getTime()))
+      )
+    : null;
+
+  return {
+    customer,
+
+    statistics: {
+      posSpent,
+      onlineSpent,
+      lifetimeSpent: posSpent + onlineSpent,
+
+      posPurchaseCount,
+      onlinePurchaseCount,
+      totalPurchaseCount: posPurchaseCount + onlinePurchaseCount,
+
+      lastPurchase,
+    },
+
+    popularProducts,
   };
 };

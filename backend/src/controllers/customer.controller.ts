@@ -1,7 +1,7 @@
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 import { ApiError } from "../utils/ApiError.js";
-import { getAllCustomers } from "../services/customer.service.js";
+import { getAllCustomers, getCustomerProfile } from "../services/customer.service.js";
 
 const getCustomers = asyncHandler(async (req, res) => {
   const page = req.query.page
@@ -65,6 +65,21 @@ const getCustomers = asyncHandler(async (req, res) => {
   );
 });
 
+const getCustomerProfileDetails = asyncHandler(async (req, res) => {
+  const { customerId } = req.params;
+
+  const result = await getCustomerProfile(customerId);
+
+  return res.status(200).json(
+    new ApiResponse(
+      200,
+      result,
+      "Customer profile fetched successfully"
+    )
+  );
+});
+
 export {
   getCustomers,
+  getCustomerProfileDetails
 };
