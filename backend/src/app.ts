@@ -38,7 +38,7 @@ import supplierRouter from "./routes/supplier.routes.js"
 import saleRouter from "./routes/sale.routes.js";
 import expenseRouter from "./routes/expense.routes.js";
 import reportRouter from "./routes/report.routes.js";
-
+import customerRouter from "./routes/customer.routes.js";
 
 app.use("/api/v1", healthcheckRouter)
 app.use("/api/v1/users", userRouter)
@@ -55,6 +55,7 @@ app.use("/api/v1/suppliers", supplierRouter);
 app.use("/api/v1/sales", saleRouter)
 app.use("/api/v1/expenses", expenseRouter);
 app.use("/api/v1/reports", reportRouter);
+app.use("/api/v1/customers", customerRouter)
 
 
 const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
