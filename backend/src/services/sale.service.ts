@@ -4,6 +4,7 @@ import { randomBytes } from "node:crypto";
 import { Sale, type ISaleItem } from "../models/sale.model.js";
 import { Variant } from "../models/variant.model.js";
 import inventoryService from "./inventory.service.js";
+import { findOrCreatePOSCustomer } from "./customer.service.js";
 import { ApiError } from "../utils/ApiError.js";
 
 interface CreateSaleItemInput {
@@ -219,6 +220,14 @@ export const createSale = async (input: CreateSaleInput) => {
           ? (Math.round(amountReceived * 100) - totalPaise) / 100
           : 0;
 
+      const customer = await findOrCreatePOSCustomer(
+        {
+          fullName: customerName,
+          phone: customerPhone,
+        },
+        session
+      );
+
       const [sale] = await Sale.create(
         [
           {
@@ -234,8 +243,9 @@ export const createSale = async (input: CreateSaleInput) => {
             paymentMethod,
             amountReceived,
             changeReturned,
-            customerName: customerName?.trim(),
-            customerPhone: customerPhone?.trim(),
+            customer: customer?._id,
+            customerName: customerName?.trim() || customer?.fullName,
+            customerPhone: customerPhone?.trim() || customer?.phone,
             notes: notes?.trim(),
             soldBy: new Types.ObjectId(soldBy),
           },
@@ -366,7 +376,8 @@ export const getSaleById = async (saleId: string) => {
   const sale = await Sale.findById(saleId)
     .populate("soldBy", "name email")
     .populate("items.product", "name slug")
-    .populate("items.variant", "volume price");
+    .populate("items.variant", "volume price")
+    .populate("customer", "fullName phone email");
 
   if (!sale) {
     throw new ApiError(404, "Sale not found");

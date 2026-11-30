@@ -26,6 +26,8 @@ export interface ISale {
   totalCost: number;
   grossProfit: number;
 
+  customer?: mongoose.Types.ObjectId;
+
   paymentMethod: "CASH" | "UPI" | "CARD";
   amountReceived: number;
   changeReturned: number;
@@ -148,6 +150,10 @@ const saleSchema = new Schema<ISale>(
       default: 0,
       min: 0,
     },
+    customer: {
+      type: Schema.Types.ObjectId,
+      ref: "Customer",
+    },
     customerName: {
       type: String,
       trim: true,
@@ -171,6 +177,7 @@ const saleSchema = new Schema<ISale>(
 
 saleSchema.index({ createdAt: -1 });
 saleSchema.index({ customerPhone: 1, createdAt: -1 });
+saleSchema.index({ customer: 1, createdAt: -1 });
 
 export const Sale =
   mongoose.models.Sale || mongoose.model<ISale>("Sale", saleSchema);
