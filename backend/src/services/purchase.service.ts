@@ -40,6 +40,98 @@ const roundCost = (value: number) =>
 const roundStock = (value: number) =>
     Number(value.toFixed(3));
 
+interface GetPurchasesQuery {
+    page?: number;
+    limit?: number;
+    supplierId?: string;
+    startDate?: string;
+    endDate?: string;
+}
+
+export const getPurchases = async (query: GetPurchasesQuery) => {
+    const page = Math.max(1, Number(query.page) || 1);
+    const limit = Math.min(100, Math.max(1, Number(query.limit) || 20));
+
+    const filter: Record<string, any> = {};
+
+    if (query.supplierId) {
+        if (!Types.ObjectId.isValid(query.supplierId)) {
+            throw new Error("Invalid supplier ID");
+        }
+
+        filter.supplier = query.supplierId;
+    }
+
+    if (query.startDate || query.endDate) {
+        filter.purchaseDate = {};
+
+        if (query.startDate) {
+            const start = new Date(query.startDate);
+
+            if (Number.isNaN(start.getTime())) {
+                throw new Error("Invalid start date");
+            }
+
+            start.setHours(0, 0, 0, 0);
+            filter.purchaseDate.$gte = start;
+        }
+
+        if (query.endDate) {
+            const end = new Date(query.endDate);
+
+            if (Number.isNaN(end.getTime())) {
+                throw new Error("Invalid end date");
+            }
+
+            end.setHours(23, 59, 59, 999);
+            filter.purchaseDate.$lte = end;
+        }
+    }
+
+    const skip = (page - 1) * limit;
+
+    const [purchases, totalPurchases] = await Promise.all([
+        Purchase.find(filter)
+            .populate("supplier", "name phone")
+            .populate("items.rawMaterial", "name sku")
+            .populate("purchasedBy", "name email")
+            .sort({ purchaseDate: -1, createdAt: -1 })
+            .skip(skip)
+            .limit(limit)
+            .lean(),
+
+        Purchase.countDocuments(filter),
+    ]);
+
+    return {
+        purchases,
+        pagination: {
+            currentPage: page,
+            totalPages: Math.ceil(totalPurchases / limit),
+            totalPurchases,
+            limit,
+        },
+    };
+};
+
+export const getPurchaseById = async (purchaseId: string) => {
+    if (!Types.ObjectId.isValid(purchaseId)) {
+        throw new Error("Invalid purchase ID");
+    }
+
+    const purchase = await Purchase.findById(purchaseId)
+        .populate("supplier", "name phone email")
+        .populate("items.rawMaterial", "name sku densityGramsPerMl")
+        .populate("purchasedBy", "name email")
+        .lean();
+
+    if (!purchase) {
+        throw new Error("Purchase not found");
+    }
+
+    return purchase;
+};
+
 export const createPurchase = async (input: CreatePurchaseInput) => {
     const {
         supplierId,
