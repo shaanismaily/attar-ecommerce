@@ -20,6 +20,8 @@ import SaleDetails from "./pages/Admin/Sales/SaleDetails";
 import Suppliers from "./pages/Admin/Suppliers";
 import RawMaterials from "./pages/Admin/RawMaterials";
 import Purchases from "./pages/Admin/Purchases";
+import Customers from "./pages/Admin/Customers/Customers";
+import CustomerDetails from "./pages/Admin/Customers/CustomerDetails";
 
 export const router = createBrowserRouter([
   {
@@ -75,7 +77,9 @@ export const router = createBrowserRouter([
       { path: "sales/:id", Component: SaleDetails },
       { path: "suppliers", Component: Suppliers },
       { path: "raw-materials", Component: RawMaterials },
-      { path: "purchases", Component: Purchases }
+      { path: "purchases", Component: Purchases },
+      { path: "customers", Component: Customers },
+      { path: "customers/:customerId", Component: CustomerDetails },
     ],
   },
   {

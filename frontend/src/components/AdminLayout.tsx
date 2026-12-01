@@ -1,4 +1,3 @@
-
 import { useState } from "react";
 import { NavLink, Outlet } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
@@ -41,26 +40,66 @@ const navigationGroups = [
       { to: "/admin/products", label: "Products", icon: Package, end: true },
       { to: "/admin/categories", label: "Categories", icon: Tags, end: true },
       { to: "/admin/orders", label: "Orders", icon: ShoppingBag, end: true },
-      { to: "/admin/customers", label: "Customers", icon: Users, end: true, disabled: true },
+      { to: "/admin/customers", label: "Customers", icon: Users, end: true },
       { to: "/admin/sales", label: "POS Sales", icon: Receipt, end: true },
     ],
   },
   {
     label: "INVENTORY & OPERATIONS",
     items: [
-      { to: "/admin/raw-materials", label: "Raw Materials", icon: FlaskConical, end: true },
+      {
+        to: "/admin/raw-materials",
+        label: "Raw Materials",
+        icon: FlaskConical,
+        end: true,
+      },
       { to: "/admin/suppliers", label: "Suppliers", icon: Truck, end: true },
-      { to: "/admin/purchases", label: "Purchases", icon: ShoppingBag, end: true },
-      { to: "/admin/production", label: "Production", icon: Factory, end: true, disabled: true },
-      { to: "/admin/inventory", label: "Inventory", icon: Warehouse, end: true, disabled: true },
+      {
+        to: "/admin/purchases",
+        label: "Purchases",
+        icon: ShoppingBag,
+        end: true,
+      },
+      {
+        to: "/admin/production",
+        label: "Production",
+        icon: Factory,
+        end: true,
+        disabled: true,
+      },
+      {
+        to: "/admin/inventory",
+        label: "Inventory",
+        icon: Warehouse,
+        end: true,
+        disabled: true,
+      },
     ],
   },
   {
     label: "FINANCE",
     items: [
-      { to: "/admin/expenses", label: "Expenses", icon: Wallet, end: true, disabled: true },
-      { to: "/admin/payments", label: "Payments & Dues", icon: CreditCard, end: true, disabled: true },
-      { to: "/admin/reports", label: "Reports & Analytics", icon: ChartNoAxesCombined, end: true, disabled: true },
+      {
+        to: "/admin/expenses",
+        label: "Expenses",
+        icon: Wallet,
+        end: true,
+        disabled: true,
+      },
+      {
+        to: "/admin/payments",
+        label: "Payments & Dues",
+        icon: CreditCard,
+        end: true,
+        disabled: true,
+      },
+      {
+        to: "/admin/reports",
+        label: "Reports & Analytics",
+        icon: ChartNoAxesCombined,
+        end: true,
+        disabled: true,
+      },
     ],
   },
 ];
@@ -159,43 +198,41 @@ function AdminLayout() {
               </p>
 
               <div className="space-y-1">
-                {group.items.map(
-                  ({ to, label, icon: Icon, end, disabled }) => {
-                    if (disabled) {
-                      return (
-                        <div
-                          key={to}
-                          title="Coming soon"
-                          aria-disabled="true"
-                          className="flex cursor-not-allowed items-center gap-3 px-3 py-3 text-sm text-white/35"
-                        >
-                          <Icon size={18} strokeWidth={1.75} />
-                          <span className="flex-1">{label}</span>
-                          <Lock size={13} />
-                        </div>
-                      );
-                    }
-
+                {group.items.map(({ to, label, icon: Icon, end, disabled }) => {
+                  if (disabled) {
                     return (
-                      <NavLink
+                      <div
                         key={to}
-                        to={to}
-                        end={end}
-                        onClick={() => setMenuOpen(false)}
-                        className={({ isActive }) =>
-                          `flex items-center gap-3 px-3 py-3 text-sm transition-colors ${
-                            isActive
-                              ? "bg-[#c9a227] text-[#0b3522]"
-                              : "text-white/70 hover:bg-white/8 hover:text-white"
-                          }`
-                        }
+                        title="Coming soon"
+                        aria-disabled="true"
+                        className="flex cursor-not-allowed items-center gap-3 px-3 py-3 text-sm text-white/35"
                       >
                         <Icon size={18} strokeWidth={1.75} />
-                        {label}
-                      </NavLink>
+                        <span className="flex-1">{label}</span>
+                        <Lock size={13} />
+                      </div>
                     );
                   }
-                )}
+
+                  return (
+                    <NavLink
+                      key={to}
+                      to={to}
+                      end={end}
+                      onClick={() => setMenuOpen(false)}
+                      className={({ isActive }) =>
+                        `flex items-center gap-3 px-3 py-3 text-sm transition-colors ${
+                          isActive
+                            ? "bg-[#c9a227] text-[#0b3522]"
+                            : "text-white/70 hover:bg-white/8 hover:text-white"
+                        }`
+                      }
+                    >
+                      <Icon size={18} strokeWidth={1.75} />
+                      {label}
+                    </NavLink>
+                  );
+                })}
               </div>
             </div>
           ))}
