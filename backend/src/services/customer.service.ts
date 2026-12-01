@@ -26,6 +26,146 @@ type OnlineCustomerInput = {
   email: string;
 };
 
+interface CustomerTransactionsQuery {
+    page?: number;
+    limit?: number;
+}
+
+export const getCustomerTransactions = async (
+    customerId: string,
+    query: CustomerTransactionsQuery = {}
+) => {
+    if (!Types.ObjectId.isValid(customerId)) {
+        throw new ApiError(400, "Invalid customer ID");
+    }
+
+    const page = Math.max(1, Number(query.page) || 1);
+    const limit = Math.min(100, Math.max(1, Number(query.limit) || 10));
+    const skip = (page - 1) * limit;
+
+    const customer = await Customer.findById(customerId)
+        .select("_id user")
+        .lean();
+
+    if (!customer) {
+        throw new ApiError(404, "Customer not found");
+    }
+
+    // POS sale records
+    const posPipeline: any[] = [
+        {
+            $match: {
+                customer: new Types.ObjectId(customerId),
+            },
+        },
+        {
+            $project: {
+                _id: 1,
+                transactionType: { $literal: "POS" },
+                reference: "$receiptNumber",
+                amount: "$totalAmount",
+                status: { $literal: "COMPLETED" },
+                paymentStatus: { $literal: "PAID" },
+                paymentMethod: 1,
+                grossProfit: 1,
+                createdAt: 1,
+                items: {
+                    $map: {
+                        input: "$items",
+                        as: "item",
+                        in: {
+                            productName: "$$item.productName",
+                            volume: "$$item.volume",
+                            quantity: "$$item.quantity",
+                            unitPrice: "$$item.sellingPrice",
+                            subtotal: "$$item.subtotal",
+                        },
+                    },
+                },
+            },
+        },
+    ];
+
+    // Online order records
+    const onlinePipeline: any[] = [
+        {
+            $match: {
+                orderedBy: customer.user,
+            },
+        },
+        {
+            $project: {
+                _id: 1,
+                transactionType: { $literal: "ONLINE" },
+                reference: { $toString: "$_id" },
+                amount: "$totalAmount",
+                status: "$orderStatus",
+                paymentStatus: 1,
+                deliveredAt: 1,
+                createdAt: 1,
+                items: {
+                    $map: {
+                        input: "$orderItems",
+                        as: "item",
+                        in: {
+                            productName: "$$item.productName",
+                            volume: "$$item.volume",
+                            quantity: "$$item.quantity",
+                            unitPrice: "$$item.price",
+                            subtotal: {
+                                $multiply: [
+                                    "$$item.price",
+                                    "$$item.quantity",
+                                ],
+                            },
+                        },
+                    },
+                },
+            },
+        },
+    ];
+
+    // Combine POS and online transactions, then paginate once.
+    const pipeline: any[] = [...posPipeline];
+
+    if (customer.user) {
+        pipeline.push({
+            $unionWith: {
+                coll: Order.collection.name,
+                pipeline: onlinePipeline,
+            },
+        });
+    }
+
+    pipeline.push(
+        { $sort: { createdAt: -1, _id: -1 } },
+        {
+            $facet: {
+                transactions: [
+                    { $skip: skip },
+                    { $limit: limit },
+                ],
+                metadata: [{ $count: "totalTransactions" }],
+            },
+        }
+    );
+
+    const [result] = await Sale.aggregate(pipeline);
+
+    const totalTransactions =
+        result?.metadata?.[0]?.totalTransactions ?? 0;
+
+    return {
+        transactions: result?.transactions ?? [],
+        pagination: {
+            currentPage: page,
+            totalPages: Math.ceil(totalTransactions / limit),
+            totalTransactions,
+            limit,
+        },
+    };
+};
+
 export const findOrCreatePOSCustomer = async (
   { fullName, phone }: POSCustomerInput,
   session: ClientSession

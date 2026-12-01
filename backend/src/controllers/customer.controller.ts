@@ -1,7 +1,13 @@
+import type { Request, Response } from "express";
+
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 import { ApiError } from "../utils/ApiError.js";
-import { getAllCustomers, getCustomerProfile } from "../services/customer.service.js";
+import {
+  getAllCustomers,
+  getCustomerProfile,
+  getCustomerTransactions,
+} from "../services/customer.service.js";
 
 const getCustomers = asyncHandler(async (req, res) => {
   const page = req.query.page
@@ -66,7 +72,14 @@ const getCustomers = asyncHandler(async (req, res) => {
 });
 
 const getCustomerProfileDetails = asyncHandler(async (req, res) => {
-  const { customerId } = req.params;
+  const customerId =
+    typeof req.params.customerId === "string"
+      ? req.params.customerId
+      : undefined;
+
+  if (!customerId) {
+    throw new ApiError(400, "Customer ID is required");
+  }
 
   const result = await getCustomerProfile(customerId);
 
@@ -78,6 +91,32 @@ const getCustomerProfileDetails = asyncHandler(async (req, res) => {
     )
   );
 });
+
+export const getCustomerTransactionHistory = asyncHandler(
+    async (req: Request, res: Response) => {
+        const customerId =
+            typeof req.params.customerId === "string"
+                ? req.params.customerId
+                : undefined;
+
+        if (!customerId) {
+            throw new ApiError(400, "Customer ID is required");
+        }
+
+        const data = await getCustomerTransactions(customerId, {
+            page: Number(req.query.page) || 1,
+            limit: Number(req.query.limit) || 10,
+        });
+
+        return res.status(200).json(
+            new ApiResponse(
+                200,
+                data,
+                "Customer transaction history fetched successfully"
+            )
+        );
+    }
+);
 
 export {
   getCustomers,
