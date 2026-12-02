@@ -20,8 +20,17 @@ import SaleDetails from "./pages/Admin/Sales/SaleDetails";
 import Suppliers from "./pages/Admin/Suppliers";
 import RawMaterials from "./pages/Admin/RawMaterials";
 import Purchases from "./pages/Admin/Purchases";
+import NewPurchase from "./pages/Admin/NewPurchase";
+import PurchaseDetails from "./pages/Admin/PurchaseDetails";
 import Customers from "./pages/Admin/Customers/Customers";
 import CustomerDetails from "./pages/Admin/Customers/CustomerDetails";
+import Production from "./pages/Admin/Production";
+import NewProduction from "./pages/Admin/NewProduction";
+import ProductionDetails from "./pages/Admin/ProductionDetails";
+import Inventory from "./pages/Admin/Inventory";
+import Expenses from "./pages/Admin/Expenses";
+import PaymentsAndDues from "./pages/Admin/PaymentsAndDues";
+import Reports from "./pages/Admin/Reports";
 
 export const router = createBrowserRouter([
   {
@@ -78,6 +87,15 @@ export const router = createBrowserRouter([
       { path: "suppliers", Component: Suppliers },
       { path: "raw-materials", Component: RawMaterials },
       { path: "purchases", Component: Purchases },
+      { path: "purchases/new", Component: NewPurchase },
+      { path: "purchases/:id", Component: PurchaseDetails },
+      { path: "production", Component: Production },
+      { path: "production/new", Component: NewProduction },
+      { path: "production/:id", Component: ProductionDetails },
+      { path: "inventory", Component: Inventory },
+      { path: "expenses", Component: Expenses },
+      { path: "payments", Component: PaymentsAndDues },
+      { path: "reports", Component: Reports },
       { path: "customers", Component: Customers },
       { path: "customers/:customerId", Component: CustomerDetails },
     ],

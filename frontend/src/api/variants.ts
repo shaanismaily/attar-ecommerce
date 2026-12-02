@@ -8,34 +8,36 @@ export type ApiResponse<T> = {
 };
 
 export type Variant = {
-    _id: string;
-    product: string;
-    volume: number;
-    price: number;
-    stock: number;
-    isAvailable: boolean;
-
-    createdAt: string;
-    updatedAt: string;
-
+  _id: string;
+  product: string;
+  volume: 3 | 6 | 12;
+  price: number;
+  stock: number;
+  isAvailable: boolean;
+  createdAt: string;
+  updatedAt: string;
 };
 
-type VariantData = {
-    product?: string;
-    volume?: number;
-    price?: number;
-    stock?: number;
-    isAvailable?: boolean;
-}
+/** New variants begin at zero stock; stock is owned by audited inventory APIs. */
+export type CreateVariantData = {
+  product: string;
+  volume: 3 | 6 | 12;
+  price: number;
+  isAvailable?: boolean;
+  stock?: 0;
+};
 
-export const getVariants = (ProductId: string) => (
-    client.get<ApiResponse<Variant[]>>(`/products/${ProductId}/variants`)
-)
+/** Catalogue edits cannot mutate on-hand stock or inventory valuation. */
+export type UpdateVariantData = {
+  price?: number;
+  isAvailable?: boolean;
+};
 
-export const createVariant = (data: VariantData) => (
-    client.post<ApiResponse<Variant>>("/admin/variants", data)
-)
+export const getVariants = (productId: string) =>
+  client.get<ApiResponse<Variant[]>>(`/products/${productId}/variants`);
 
-export const updateVariant = (data: VariantData, variantId: string) => (
-    client.patch<ApiResponse<Variant>>(`/admin/variants/${variantId}`, data)
-)
+export const createVariant = (data: CreateVariantData) =>
+  client.post<ApiResponse<Variant>>("/admin/variants", data);
+
+export const updateVariant = (data: UpdateVariantData, variantId: string) =>
+  client.patch<ApiResponse<Variant>>(`/admin/variants/${variantId}`, data);

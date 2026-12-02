@@ -18,7 +18,17 @@ export type Variant = {
   isAvailable: boolean;
 };
 
-export type CreateProductVariant = Omit<Variant, "_id">;
+/**
+ * Catalogue creation deliberately does not establish inventory. Finished
+ * bottles receive quantity and valuation only through the audited inventory
+ * workflow (for example, production or an opening-inventory adjustment).
+ */
+export type CreateProductVariant = {
+  volume: 3 | 6 | 12;
+  price: number;
+  stock: 0;
+  isAvailable: boolean;
+};
 
 type Image = {
   url: string;

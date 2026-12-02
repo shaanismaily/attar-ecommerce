@@ -1,98 +1,54 @@
-export type KeyType = "standard";
-
-type ShippingLabel = {
-    label: string;
-    desc: string;
-    price: string;
-};
-
-type ShippingLabelsType = Record<KeyType, ShippingLabel>;
-
 type ShippingMethodProps = {
-    shippingLabels: ShippingLabelsType;
-    setStep: React.Dispatch<React.SetStateAction<number>>;
-    shipping: KeyType;
-    setShipping: React.Dispatch<React.SetStateAction<KeyType>>;
+  setStep: React.Dispatch<React.SetStateAction<number>>;
 };
 
-function ShippingMethod({
-    shippingLabels,
-    setStep,
-    shipping,
-    setShipping
-}: ShippingMethodProps) {
+function ShippingMethod({ setStep }: ShippingMethodProps) {
   return (
     <div className="animate-fade-in">
       <h2
-        className="text-2xl font-bold text-[#222] mb-8"
+        className="mb-3 text-2xl font-bold text-[#222]"
         style={{ fontFamily: "var(--font-display)" }}
       >
-        Shipping Method
+        Delivery
       </h2>
-      <div className="space-y-4">
-        {(
-          Object.keys(shippingLabels) as Array<keyof typeof shippingLabels>
-        ).map((key) => {
-          const info = shippingLabels[key];
-          return (
-            <label
-              key={key}
-              className={`flex items-center justify-between p-5 bg-white border-2 cursor-pointer transition-colors ${
-                shipping === key
-                  ? "border-[#0F5132]"
-                  : "border-[#e8e4d8] hover:border-[#C9A227]/50"
-              }`}
-            >
-              <div className="flex items-center gap-4">
-                <div
-                  className={`w-5 h-5 rounded-full border-2 flex items-center justify-center ${shipping === key ? "border-[#0F5132]" : "border-[#d0ccc0]"}`}
-                >
-                  {shipping === key && (
-                    <div className="w-2.5 h-2.5 rounded-full bg-[#0F5132]" />
-                  )}
-                </div>
-                <input
-                  type="radio"
-                  name="shipping"
-                  value={key}
-                  checked={shipping === key}
-                  onChange={() => setShipping(key)}
-                  className="hidden"
-                />
-                <div>
-                  <p
-                    className="font-medium text-[#222] text-sm"
-                    style={{ fontFamily: "var(--font-sans)" }}
-                  >
-                    {info.label}
-                  </p>
-                  <p
-                    className="text-xs text-[#888]"
-                    style={{ fontFamily: "var(--font-sans)" }}
-                  >
-                    {info.desc}
-                  </p>
-                </div>
-              </div>
-              <span
-                className={`font-semibold text-sm ${info.price === "Free" ? "text-[#0F5132]" : "text-[#222]"}`}
-                style={{ fontFamily: "var(--font-display)" }}
-              >
-                {info.price}
-              </span>
-            </label>
-          );
-        })}
+      <p className="mb-8 text-sm leading-relaxed text-[#777]">
+        Standard delivery is currently available. SHAAN calculates the final
+        shipping charge on the server when your order is placed, then shows it
+        in your confirmation.
+      </p>
+
+      <div className="border-2 border-[#0F5132] bg-white p-5">
+        <div className="flex items-start gap-4">
+          <span
+            className="mt-1 grid h-5 w-5 place-items-center rounded-full border-2 border-[#0F5132]"
+            aria-hidden="true"
+          >
+            <span className="h-2.5 w-2.5 rounded-full bg-[#0F5132]" />
+          </span>
+          <div>
+            <p className="text-sm font-medium text-[#222]">Standard delivery</p>
+            <p className="mt-1 text-xs text-[#777]">Usually 5–7 business days</p>
+            <p className="mt-3 text-xs leading-relaxed text-[#777]">
+              Delivery pricing is not entered or trusted in the browser.
+            </p>
+          </div>
+        </div>
       </div>
-      <div className="flex justify-between mt-8">
+
+      <div className="mt-8 flex justify-between">
         <button
+          type="button"
           onClick={() => setStep(1)}
           className="btn-outline px-8"
           style={{ color: "#444", borderColor: "#d0ccc0" }}
         >
           Back
         </button>
-        <button onClick={() => setStep(3)} className="btn-primary px-12">
+        <button
+          type="button"
+          onClick={() => setStep(3)}
+          className="btn-primary px-12"
+        >
           Continue to Payment
         </button>
       </div>

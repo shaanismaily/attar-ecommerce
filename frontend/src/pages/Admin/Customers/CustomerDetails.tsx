@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { isAxiosError } from "axios";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -63,6 +64,14 @@ const getStatusStyle = (status: string) => {
   }
 };
 
+const getRequestErrorMessage = (error: unknown, fallback: string) => {
+  if (isAxiosError<{ message?: string }>(error)) {
+    return error.response?.data?.message || fallback;
+  }
+
+  return fallback;
+};
+
 const CustomerDetails = () => {
   const { customerId } = useParams();
   const navigate = useNavigate();
@@ -98,11 +107,9 @@ const CustomerDetails = () => {
         if (!cancelled) {
           setProfile(response.data.data);
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
         if (!cancelled) {
-          setError(
-            err.response?.data?.message || "Unable to load customer profile.",
-          );
+          setError(getRequestErrorMessage(err, "Unable to load customer profile."));
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -138,11 +145,10 @@ const CustomerDetails = () => {
           setTotalPages(result.pagination.totalPages);
           setTotalTransactions(result.pagination.totalTransactions);
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
         if (!cancelled) {
           setTransactionError(
-            err.response?.data?.message ||
-              "Unable to load transaction history.",
+            getRequestErrorMessage(err, "Unable to load transaction history."),
           );
         }
       } finally {

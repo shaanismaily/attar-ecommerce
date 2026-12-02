@@ -93,7 +93,12 @@ function ProductForm({ categories, onSubmit, onCancel }: ProductFormProps) {
         isBestSeller: data.isBestSeller,
         isNewArrival: data.isNewArrival,
         isPublished: data.isPublished,
-        variants: data.variants,
+        variants: data.variants.map((variant) => ({
+          volume: variant.volume,
+          price: variant.price,
+          isAvailable: variant.isAvailable,
+          stock: 0,
+        })),
       });
       reset();
     } catch (error) {
@@ -339,7 +344,9 @@ function ProductForm({ categories, onSubmit, onCancel }: ProductFormProps) {
                 VARIANTS
               </p>
               <p className="mt-1 text-xs text-[#888]">
-                Add each bottle size with its price and stock.
+                Add each bottle size and its online selling price. New variants
+                start at zero stock; establish quantity and cost through the
+                audited inventory workflow.
               </p>
             </div>
             <button
@@ -358,7 +365,7 @@ function ProductForm({ categories, onSubmit, onCancel }: ProductFormProps) {
             {fields.map((field, index) => (
               <div
                 key={field.id}
-                className="grid grid-cols-1 gap-3 rounded border border-[#e8e4d8] p-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1fr_auto_auto]"
+                className="grid grid-cols-1 gap-3 rounded border border-[#e8e4d8] p-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_auto_auto]"
               >
                 <div>
                   <label
@@ -404,26 +411,6 @@ function ProductForm({ categories, onSubmit, onCancel }: ProductFormProps) {
                   {errors.variants?.[index]?.price && (
                     <p className="mt-1 text-sm text-red-500">
                       {errorMessage(errors.variants[index]?.price?.message)}
-                    </p>
-                  )}
-                </div>
-                <div>
-                  <Input
-                    label="STOCK"
-                    type="number"
-                    min="0"
-                    step="1"
-                    className="input-luxury"
-                    {...register(`variants.${index}.stock`, {
-                      valueAsNumber: true,
-                      min: { value: 0, message: "Stock cannot be negative" },
-                      validate: (value) =>
-                        Number.isInteger(value) || "Stock must be a whole number",
-                    })}
-                  />
-                  {errors.variants?.[index]?.stock && (
-                    <p className="mt-1 text-sm text-red-500">
-                      {errorMessage(errors.variants[index]?.stock?.message)}
                     </p>
                   )}
                 </div>

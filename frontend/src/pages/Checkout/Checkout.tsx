@@ -1,85 +1,62 @@
 import { Link } from "react-router-dom";
-import useCart from "../../hooks/useCart";
 import { useState } from "react";
+import axios from "axios";
+import { useDispatch, useSelector } from "react-redux";
 import AddressStep from "./AddressStep";
-import ShippingMethod, { type KeyType } from "./ShippingMethod";
+import ShippingMethod from "./ShippingMethod";
 import PaymentMethod from "./PaymentMethod";
 import Review from "./Review";
 import type { Address } from "../../api/addresses";
-import { createOrder } from "../../api/order";
-import { useSelector } from "react-redux";
+import { createOrder, type Order, type PaymentMethod as PaymentMethodValue } from "../../api/order";
+import type { Cart } from "../../api/cart";
+import useCart from "../../hooks/useCart";
 import type { RootState } from "../../store/store";
+import { clearCheckoutIntent } from "../../store/checkoutSlice";
 
 const STEPS = [
   { id: 1, label: "Address" },
-  { id: 2, label: "Shipping" },
+  { id: 2, label: "Delivery" },
   { id: 3, label: "Payment" },
   { id: 4, label: "Review" },
 ];
 
+type CheckoutItem = Pick<
+  Cart["items"][number],
+  "product" | "variant" | "quantity"
+>;
+
+const paymentLabels: Record<PaymentMethodValue, string> = {
+  CASH_ON_DELIVERY: "Cash on Delivery",
+  MANUAL_UPI: "Manual UPI verification",
+};
+
+const getErrorMessage = (error: unknown) => {
+  if (axios.isAxiosError<{ message?: string }>(error)) {
+    return error.response?.data?.message ?? error.message;
+  }
+
+  return "We could not place your order. Please try again.";
+};
+
 function Checkout() {
   const { cart, clearCart } = useCart();
+  const dispatch = useDispatch();
   const [step, setStep] = useState(1);
-  const [ordered, setOrdered] = useState(false);
-
-  const [payment, setPayment] = useState<"card" | "upi" | "cod">("card");
-  const [card, setCard] = useState({
-    number: "",
-    name: "",
-    expiry: "",
-    cvv: "",
-  });
-
+  const [paymentMethod, setPaymentMethod] =
+    useState<PaymentMethodValue>("CASH_ON_DELIVERY");
   const [selectedAddressId, setSelectedAddressId] = useState<string | null>(
     null,
   );
   const [selectedAddress, setSelectedAddress] = useState<Address | null>(null);
-  const [shipping, setShipping] = useState<KeyType>("standard");
-
-  type ShippingMethod = "standard";
-  const FREE_SHIPPING_THRESHOLD = 599;
-  const STANDARD_SHIPPING_COST = 60;
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [orderError, setOrderError] = useState<string | null>(null);
+  const [placedOrder, setPlacedOrder] = useState<Order | null>(null);
 
   const intent = useSelector((state: RootState) => state.checkout.intent);
 
-  const subTotal =
+  const checkoutItems: CheckoutItem[] =
     intent?.type === "cart"
-      ? cart?.totalAmount
-      : intent?.type === "buyNow"
-        ? intent.variant.price * intent.quantity
-        : 0;
-
-  const shippingCosts: Record<ShippingMethod, number> = {
-    standard: STANDARD_SHIPPING_COST,
-  };
-
-  const shippingCost =
-    shipping === "standard" &&
-    (subTotal ?? 0) >= FREE_SHIPPING_THRESHOLD
-      ? 0
-      : shippingCosts[shipping];
-
-  const shippingLabels: Record<
-    ShippingMethod,
-    {
-      label: string;
-      desc: string;
-      price: string;
-    }
-  > = {
-    standard: {
-      label: "Standard Delivery",
-      desc: "5-7 business days",
-      price: shippingCost == 0 ? "Free" : `₹${shippingCost}`,
-    },
-  };
-
-  const tax = Math.round((subTotal ?? 0) * 0.03);
-  const grandTotal = (subTotal ?? 0) + shippingCost + tax;
-
-  const checkoutItems =
-    intent?.type === "cart"
-      ? (cart?.items ?? [])
+      ? cart.items
       : intent?.type === "buyNow"
         ? [
             {
@@ -90,84 +67,88 @@ function Checkout() {
           ]
         : [];
 
+  const currentPriceEstimate = checkoutItems.reduce(
+    (total, item) => total + item.variant.price * item.quantity,
+    0,
+  );
+
   const handlePlaceOrder = async () => {
+    if (isSubmitting) return;
+
+    if (!intent || !selectedAddressId || !selectedAddress) {
+      setOrderError("Please choose a delivery address before placing your order.");
+      setStep(1);
+      return;
+    }
+
+    if (checkoutItems.length === 0) {
+      setOrderError("Your checkout has no items. Please return to the shop.");
+      return;
+    }
+
+    setIsSubmitting(true);
+    setOrderError(null);
+
     try {
-      if (!intent) return;
+      const response = await createOrder({
+        addressId: selectedAddressId,
+        paymentMethod,
+        items: checkoutItems.map((item) => ({
+          productId: item.product._id,
+          variantId: item.variant._id,
+          quantity: item.quantity,
+        })),
+      });
 
       if (intent.type === "cart") {
-        if (!cart || cart.items.length === 0) {
-          return;
-        }
-
-        await createOrder({
-          addressId: selectedAddressId!,
-          items: checkoutItems.map((item) => ({
-            productId: item.product._id,
-            variantId: item.variant._id,
-            quantity: item.quantity,
-          })),
-        });
-
         await clearCart();
-        setOrdered(true);
-      } else {
-        await createOrder({
-          addressId: selectedAddressId!,
-          items: [
-            {
-              productId: intent.product._id,
-              variantId: intent.variant._id,
-              quantity: intent.quantity,
-            },
-          ],
-        });
-        setOrdered(true);
       }
+
+      setPlacedOrder(response.data.data);
+      dispatch(clearCheckoutIntent());
     } catch (error) {
-      console.error("Failed to create order:", error);
+      setOrderError(getErrorMessage(error));
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
-  if (ordered) {
+  if (placedOrder) {
     return (
-      <div className="min-h-screen bg-[#FAF8F3] pt-32 flex items-center justify-center px-6">
+      <div className="flex min-h-screen items-center justify-center bg-[#FAF8F3] px-6 pt-32">
         <div className="max-w-md text-center">
-          <div className="w-20 h-20 bg-[#0F5132] flex items-center justify-center mx-auto mb-6">
-            <svg
-              width="36"
-              height="36"
-              fill="none"
-              stroke="white"
-              strokeWidth="2"
-              viewBox="0 0 24 24"
-            >
-              <polyline points="20 6 9 17 4 12" />
-            </svg>
+          <div className="mx-auto mb-6 grid h-20 w-20 place-items-center bg-[#0F5132] text-3xl text-white">
+            ✓
           </div>
-          <p className="section-label mb-4">Order Confirmed</p>
+          <p className="section-label mb-4">Order placed</p>
           <h2
-            className="text-4xl font-bold text-[#222] mb-4"
+            className="mb-4 text-4xl font-bold text-[#222]"
             style={{ fontFamily: "var(--font-display)" }}
           >
-            Thank You, {selectedAddress?.firstName || "Dear Customer"}
+            Thank you, {placedOrder.shippingAddressSnapshot?.firstName ?? "Customer"}
           </h2>
-          <p
-            className="text-[#888] mb-3 leading-relaxed"
-            style={{ fontFamily: "var(--font-sans)" }}
-          >
-            Your order{" "}
-            {/* <strong className="text-[#222]">
-              #NQ{Math.floor(Math.random() * 90000 + 10000)}
-            </strong>{" "} */}
-            has been placed successfully.
+          <p className="mb-6 leading-relaxed text-[#666]">
+            Your order is pending. Payment is not marked as received until it is
+            collected or verified by SHAAN.
           </p>
-          <p
-            className="text-[#888] mb-10 leading-relaxed"
-            style={{ fontFamily: "var(--font-sans)" }}
-          >
-            Your precious attars are being prepared with care.
-          </p>
-          <div className="flex flex-col sm:flex-row gap-3 justify-center">
+          <div className="mb-8 border border-[#e5e1d7] bg-white p-5 text-left text-sm">
+            <div className="flex justify-between py-1">
+              <span className="text-[#777]">Order subtotal</span>
+              <span>₹{placedOrder.subtotal.toLocaleString("en-IN")}</span>
+            </div>
+            <div className="flex justify-between py-1">
+              <span className="text-[#777]">Shipping</span>
+              <span>₹{placedOrder.shippingCharge.toLocaleString("en-IN")}</span>
+            </div>
+            <div className="mt-2 flex justify-between border-t border-[#e5e1d7] pt-3 font-semibold text-[#0F5132]">
+              <span>Server-confirmed total</span>
+              <span>₹{placedOrder.totalAmount.toLocaleString("en-IN")}</span>
+            </div>
+            <p className="mt-3 text-xs leading-relaxed text-[#777]">
+              Payment method: {paymentLabels[placedOrder.paymentMethod]} · Status: {placedOrder.paymentStatus}
+            </p>
+          </div>
+          <div className="flex flex-col justify-center gap-3 sm:flex-row">
             <Link to="/" className="btn-primary inline-block">
               Continue Shopping
             </Link>
@@ -176,7 +157,7 @@ function Checkout() {
               className="btn-outline inline-block"
               style={{ color: "#0F5132", borderColor: "#0F5132" }}
             >
-              Track Order
+              View My Orders
             </Link>
           </div>
         </div>
@@ -186,10 +167,10 @@ function Checkout() {
 
   if (checkoutItems.length === 0) {
     return (
-      <div className="min-h-screen bg-[#FAF8F3] pt-32 flex items-center justify-center">
+      <div className="flex min-h-screen items-center justify-center bg-[#FAF8F3] pt-32">
         <div className="text-center">
           <h2
-            className="text-3xl font-bold text-[#222] mb-4"
+            className="mb-4 text-3xl font-bold text-[#222]"
             style={{ fontFamily: "var(--font-display)" }}
           >
             Nothing to checkout
@@ -203,46 +184,44 @@ function Checkout() {
   }
 
   return (
-    <div className="bg-[#FAF8F3] min-h-screen pt-20">
-      {/* Header */}
-      <div className="bg-[#0a2e1c] py-12 relative overflow-hidden">
-        <div className="absolute inset-0 arabic-pattern opacity-20" />
-        <div className="relative max-w-350 mx-auto px-6 lg:px-10">
+    <div className="min-h-screen bg-[#FAF8F3] pt-20">
+      <div className="relative overflow-hidden bg-[#0a2e1c] py-12">
+        <div className="arabic-pattern absolute inset-0 opacity-20" />
+        <div className="relative mx-auto max-w-350 px-6 lg:px-10">
           <h1
-            className="text-4xl font-bold text-white mb-6"
+            className="mb-6 text-4xl font-bold text-white"
             style={{ fontFamily: "var(--font-display)" }}
           >
             Checkout
           </h1>
-          {/* Step indicators */}
           <div className="flex items-center gap-0">
-            {STEPS.map((s, i) => (
-              <div key={s.id} className="flex items-center">
+            {STEPS.map((currentStep, index) => (
+              <div key={currentStep.id} className="flex items-center">
                 <div
-                  className={`flex items-center gap-2 ${step >= s.id ? "text-white" : "text-white/40"}`}
+                  className={`flex items-center gap-2 ${
+                    step >= currentStep.id ? "text-white" : "text-white/40"
+                  }`}
                 >
                   <div
-                    className={`w-7 h-7 flex items-center justify-center text-xs font-bold transition-colors ${
-                      step > s.id
+                    className={`flex h-7 w-7 items-center justify-center text-xs font-bold transition-colors ${
+                      step > currentStep.id
                         ? "bg-[#C9A227] text-white"
-                        : step === s.id
+                        : step === currentStep.id
                           ? "bg-white text-[#0F5132]"
                           : "border border-white/30 text-white/40"
                     }`}
-                    style={{ fontFamily: "var(--font-sans)" }}
                   >
-                    {step > s.id ? "✓" : s.id}
+                    {step > currentStep.id ? "✓" : currentStep.id}
                   </div>
-                  <span
-                    className="text-[0.7rem] tracking-[0.12em] uppercase hidden sm:block"
-                    style={{ fontFamily: "var(--font-sans)" }}
-                  >
-                    {s.label}
+                  <span className="hidden text-[0.7rem] uppercase tracking-[0.12em] sm:block">
+                    {currentStep.label}
                   </span>
                 </div>
-                {i < STEPS.length - 1 && (
+                {index < STEPS.length - 1 && (
                   <div
-                    className={`h-px w-8 sm:w-16 mx-3 transition-colors ${step > s.id ? "bg-[#C9A227]" : "bg-white/20"}`}
+                    className={`mx-3 h-px w-8 sm:w-16 ${
+                      step > currentStep.id ? "bg-[#C9A227]" : "bg-white/20"
+                    }`}
                   />
                 )}
               </div>
@@ -251,11 +230,9 @@ function Checkout() {
         </div>
       </div>
 
-      <div className="max-w-350 mx-auto px-6 lg:px-10 py-12">
-        <div className="flex flex-col lg:flex-row gap-10 xl:gap-16">
-          {/* Form Area */}
+      <div className="mx-auto max-w-350 px-6 py-12 lg:px-10">
+        <div className="flex flex-col gap-10 xl:gap-16 lg:flex-row">
           <div className="flex-1">
-            {/* Step 1: Address */}
             {step === 1 && (
               <AddressStep
                 setSelectedAddressId={setSelectedAddressId}
@@ -264,128 +241,82 @@ function Checkout() {
                 setSelectedAddress={setSelectedAddress}
               />
             )}
-
-            {/* Step 2: Shipping */}
-            {step === 2 && (
-              <ShippingMethod
-                shippingLabels={shippingLabels}
-                setStep={setStep}
-                shipping={shipping}
-                setShipping={setShipping}
-              />
-            )}
-
-            {/* Step 3: Payment */}
+            {step === 2 && <ShippingMethod setStep={setStep} />}
             {step === 3 && (
               <PaymentMethod
                 setStep={setStep}
-                payment={payment}
-                setPayment={setPayment}
-                card={card}
-                setCard={setCard}
+                paymentMethod={paymentMethod}
+                setPaymentMethod={setPaymentMethod}
               />
             )}
-
-            {/* Step 4: Review */}
-            {step === 4 && (
+            {step === 4 && selectedAddress && (
               <Review
                 setStep={setStep}
-                payment={payment}
+                paymentMethod={paymentMethod}
                 handlePlaceOrder={handlePlaceOrder}
-                grandTotal={grandTotal}
+                estimatedSubtotal={currentPriceEstimate}
                 items={checkoutItems}
-                card={card}
-                address={selectedAddress!}
+                address={selectedAddress}
+                isSubmitting={isSubmitting}
+                error={orderError}
               />
             )}
           </div>
 
-          {/* Order Summary Sidebar */}
-          <div className="lg:w-80">
-            <div className="bg-white border border-[#e8e4d8] p-6 sticky top-28">
+          <aside className="lg:w-80">
+            <div className="sticky top-28 border border-[#e8e4d8] bg-white p-6">
               <h3
-                className="font-bold text-[#222] mb-5 pb-4 border-b border-[#e8e4d8]"
-                style={{
-                  fontFamily: "var(--font-display)",
-                  fontSize: "1.1rem",
-                }}
+                className="mb-5 border-b border-[#e8e4d8] pb-4 font-bold text-[#222]"
+                style={{ fontFamily: "var(--font-display)", fontSize: "1.1rem" }}
               >
-                Your Order ({checkoutItems.length}{" "}
-                {checkoutItems.length > 1 ? "items" : "item"})
+                Your Order ({checkoutItems.length} {checkoutItems.length === 1 ? "item" : "items"})
               </h3>
-              <div className="space-y-3 mb-5">
+              <div className="mb-5 space-y-3">
                 {checkoutItems.map((item) => (
                   <div
-                    key={`${item.product._id}-${item.variant.volume}`}
+                    key={`${item.product._id}-${item.variant._id}`}
                     className="flex items-center gap-3"
                   >
-                    <div className="w-10 h-13 bg-[#f5f2ec] overflow-hidden shrink-0">
-                      <img
-                        src={item.product.images[0].url}
-                        alt=""
-                        className="w-full h-full object-cover"
-                      />
+                    <div className="h-13 w-10 shrink-0 overflow-hidden bg-[#f5f2ec]">
+                      {item.product.images[0] ? (
+                        <img
+                          src={item.product.images[0].url}
+                          alt=""
+                          className="h-full w-full object-cover"
+                        />
+                      ) : null}
                     </div>
-                    <div className="flex-1 min-w-0">
-                      <p
-                        className="text-xs font-medium text-[#333] truncate"
-                        style={{ fontFamily: "var(--font-sans)" }}
-                      >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-xs font-medium text-[#333]">
                         {item.product.name}
                       </p>
-                      <p
-                        className="text-[0.65rem] text-[#888]"
-                        style={{ fontFamily: "var(--font-sans)" }}
-                      >
+                      <p className="text-[0.65rem] text-[#888]">
                         {item.variant.volume} ml × {item.quantity}
                       </p>
                     </div>
-                    <span
-                      className="text-xs font-semibold text-[#0F5132]"
-                      style={{ fontFamily: "var(--font-sans)" }}
-                    >
-                      ₹{(item.variant.price * item.quantity).toLocaleString()}
+                    <span className="text-xs font-semibold text-[#0F5132]">
+                      ₹{(item.variant.price * item.quantity).toLocaleString("en-IN")}
                     </span>
                   </div>
                 ))}
               </div>
               <div className="divider-gold mb-4" />
-              <div className="space-y-2 mb-4">
-                <div
-                  className="flex justify-between text-sm"
-                  style={{ fontFamily: "var(--font-sans)" }}
-                >
-                  <span className="text-[#666]">Subtotal</span>
-                  <span>₹{subTotal?.toLocaleString()}</span>
+              <div className="space-y-3 text-sm">
+                <div className="flex justify-between">
+                  <span className="text-[#666]">Current price estimate</span>
+                  <span>₹{currentPriceEstimate.toLocaleString("en-IN")}</span>
                 </div>
-                <div
-                  className="flex justify-between text-sm"
-                  style={{ fontFamily: "var(--font-sans)" }}
-                >
+                <div className="flex justify-between">
                   <span className="text-[#666]">Shipping</span>
-                  <span className={shippingCost === 0 ? "text-[#0F5132]" : ""}>
-                    {shippingCost === 0 ? "Free" : `₹${shippingCost}`}
-                  </span>
+                  <span className="text-right text-xs text-[#777]">Set by SHAAN when placed</span>
                 </div>
-                <div
-                  className="flex justify-between text-sm"
-                  style={{ fontFamily: "var(--font-sans)" }}
-                >
-                  <span className="text-[#666]">Tax</span>
-                  <span>₹{tax}</span>
-                </div>
-              </div>
-              <div
-                className="flex justify-between font-bold"
-                style={{ fontFamily: "var(--font-display)" }}
-              >
-                <span className="text-[#222]">Total</span>
-                <span className="text-[#0F5132] text-xl">
-                  ₹{grandTotal.toLocaleString()}
-                </span>
+                <p className="text-xs leading-relaxed text-[#777]">
+                  The server recalculates prices, stock, shipping, and the final
+                  total before creating your order.
+                </p>
               </div>
             </div>
-          </div>
+          </aside>
         </div>
       </div>
     </div>

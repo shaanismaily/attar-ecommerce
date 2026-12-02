@@ -2,10 +2,11 @@ import useOrder from "../../hooks/useOrder";
 import { Link } from "react-router-dom";
 
 const statusColors: Record<string, string> = {
-  Delivered: "bg-[#0F5132]/10 text-[#0F5132]",
-  "In Transit": "bg-[#C9A227]/10 text-[#8a7000]",
-  Processing: "bg-blue-50 text-blue-700",
-  Cancelled: "bg-red-50 text-red-600",
+  delivered: "bg-[#0F5132]/10 text-[#0F5132]",
+  shipped: "bg-[#C9A227]/10 text-[#8a7000]",
+  pending: "bg-blue-50 text-blue-700",
+  packed: "bg-blue-50 text-blue-700",
+  cancelled: "bg-red-50 text-red-600",
 };
 
 function DashboardOverview() {
@@ -31,7 +32,7 @@ function DashboardOverview() {
       <div className="space-y-3">
         {orders && orders.length > 0 ? (
           orders.slice(0, 2).map((order) => (
-            <div key={order.orderedBy} className="bg-white border border-[#e8e4d8] p-5 flex items-center justify-between gap-4">
+            <div key={order._id} className="bg-white border border-[#e8e4d8] p-5 flex items-center justify-between gap-4">
               <div>
                 <div className="flex items-center gap-3 mb-1">
                   <span className="font-semibold text-sm text-[#222]" style={{ fontFamily: "var(--font-sans)" }}>Order</span>
@@ -40,7 +41,7 @@ function DashboardOverview() {
                   </span>
                 </div>
                 <p className="text-xs text-[#888]" style={{ fontFamily: "var(--font-sans)" }}>
-                  1 item
+                  {order.orderItems.reduce((total, item) => total + item.quantity, 0)} item(s)
                 </p>
               </div>
               <span className="font-bold text-[#0F5132]" style={{ fontFamily: "var(--font-display)" }}>₹{(order.totalAmount || 0).toLocaleString()}</span>
