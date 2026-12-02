@@ -2,11 +2,21 @@
 import mongoose, { Types, type ClientSession } from "mongoose";
 import { Variant } from "../models/variant.model.js";
 import StockMovement from "../models/stockMovement.model.js";
+import { RawMaterial } from "../models/rawMaterial.model.js";
+import { RawMaterialMovement } from "../models/rawMaterialMovement.model.js";
+import { ApiError } from "../utils/ApiError.js";
+import { calculateWeightedAverageUnitCost } from "../utils/inventoryValuation.js";
 
-type StockReferenceType = "PURCHASE" | "ORDER" | "SALE" | "MANUAL";
+type StockReferenceType =
+    | "PURCHASE"
+    | "PRODUCTION_BATCH"
+    | "ORDER"
+    | "SALE"
+    | "MANUAL";
 
 type StockMovementType =
     | "PURCHASE"
+    | "PRODUCTION"
     | "POS_SALE"
     | "ONLINE_ORDER"
     | "ORDER_CANCELLATION"
@@ -30,6 +40,70 @@ interface StockResult {
     stockBefore: number;
     stockAfter: number;
 }
+
+const variantAdjustmentReasons = [
+    "OPENING_INVENTORY",
+    "STOCKTAKE_CORRECTION",
+    "DAMAGE",
+    "CUSTOMER_RETURN",
+    "OTHER",
+] as const;
+
+const rawMaterialAdjustmentReasons = [
+    "OPENING_INVENTORY",
+    "STOCKTAKE_CORRECTION",
+    "DAMAGE",
+    "OTHER",
+] as const;
+
+type VariantAdjustmentReason = typeof variantAdjustmentReasons[number];
+type RawMaterialAdjustmentReason =
+    typeof rawMaterialAdjustmentReasons[number];
+
+interface VariantAdjustmentInput {
+    variantId: string;
+    quantity: number;
+    direction: "IN" | "OUT";
+    unitCost?: number;
+    reason: VariantAdjustmentReason;
+    performedBy?: string;
+    note?: string;
+}
+
+interface RawMaterialAdjustmentInput {
+    rawMaterialId: string;
+    quantityGrams: number;
+    direction: "IN" | "OUT";
+    unitCostPerGram?: number;
+    reason: RawMaterialAdjustmentReason;
+    performedBy?: string;
+    note?: string;
+}
+
+const roundCost = (value: number) => Number(value.toFixed(4));
+const roundStock = (value: number) => Number(value.toFixed(3));
+
+const validateNote = (note: unknown) => {
+    if (note === undefined) {
+        return undefined;
+    }
+
+    if (typeof note !== "string" || note.trim().length > 1_000) {
+        throw new ApiError(400, "Adjustment note must be 1,000 characters or fewer");
+    }
+
+    return note.trim() || undefined;
+};
+
+const validatePerformedBy = (performedBy: unknown) => {
+    if (
+        performedBy !== undefined &&
+        (typeof performedBy !== "string" ||
+            !Types.ObjectId.isValid(performedBy))
+    ) {
+        throw new ApiError(400, "Invalid user ID");
+    }
+};
 
 const validateQuantity = (quantity: number) => {
     if (!Number.isInteger(quantity) || quantity < 1) {
@@ -170,6 +244,7 @@ const addStock = async (
 ) => {
     const allowedTypes: StockMovementType[] = [
         "PURCHASE",
+        "PRODUCTION",
         "ORDER_CANCELLATION",
         "CUSTOMER_RETURN",
         "ADJUSTMENT",
@@ -206,83 +281,149 @@ const removeStock = async (
     );
 };
 
-const adjustStock = async (
-    {
-        variantId,
-        newStock,
-        performedBy,
-        note,
-    }: {
-        variantId: string;
-        newStock: number;
-        performedBy?: string;
-        note?: string;
-    },
+const recordVariantAdjustment = async (
+    input: VariantAdjustmentInput,
     existingSession?: ClientSession
 ): Promise<StockResult> => {
-    if (!Number.isInteger(newStock) || newStock < 0) {
-        throw new Error("New stock must be a non-negative integer");
-    }
+    const {
+        variantId,
+        quantity,
+        direction,
+        unitCost,
+        reason,
+        performedBy,
+    } = input;
 
     if (!Types.ObjectId.isValid(variantId)) {
-        throw new Error("Invalid variant ID");
+        throw new ApiError(400, "Invalid variant ID");
     }
 
-    if (performedBy && !Types.ObjectId.isValid(performedBy)) {
-        throw new Error("Invalid user ID");
+    if (!Number.isInteger(quantity) || quantity < 1) {
+        throw new ApiError(400, "Adjustment quantity must be a positive integer");
+    }
+
+    if (direction !== "IN" && direction !== "OUT") {
+        throw new ApiError(400, "Adjustment direction must be IN or OUT");
+    }
+
+    if (!variantAdjustmentReasons.includes(reason)) {
+        throw new ApiError(400, "Invalid adjustment reason");
+    }
+
+    validatePerformedBy(performedBy);
+    const note = validateNote(input.note);
+
+    if (
+        direction === "IN" &&
+        (!Number.isFinite(unitCost) || (unitCost as number) <= 0)
+    ) {
+        throw new ApiError(
+            400,
+            "Incoming stock adjustments require a positive unit cost"
+        );
+    }
+
+    if (reason === "OPENING_INVENTORY" && direction !== "IN") {
+        throw new ApiError(400, "Opening inventory must increase stock");
     }
 
     return runInTransaction(existingSession, async (session) => {
         const variant = await Variant.findById(variantId).session(session);
 
         if (!variant) {
-            throw new Error("Variant not found");
+            throw new ApiError(404, "Variant not found");
         }
 
         const stockBefore = variant.stock;
-        const difference = newStock - stockBefore;
 
-        if (difference === 0) {
-            return {
-                variantId: variant._id,
-                stockBefore,
-                stockAfter: stockBefore,
-            };
+        if (reason === "OPENING_INVENTORY" && stockBefore !== 0) {
+            throw new ApiError(
+                409,
+                "Opening inventory can only be recorded for a zero-stock variant"
+            );
         }
 
-        const direction = difference > 0 ? "IN" : "OUT";
-        const quantity = Math.abs(difference);
+        const stockAfter =
+            direction === "IN" ? stockBefore + quantity : stockBefore - quantity;
+
+        if (stockAfter < 0) {
+            throw new ApiError(400, "Insufficient stock for this adjustment");
+        }
+
+        const currentAverageCost = variant.averageCostPerUnit ?? 0;
+
+        if (
+            direction === "IN" &&
+            stockBefore > 0 &&
+            (!Number.isFinite(currentAverageCost) || currentAverageCost <= 0)
+        ) {
+            throw new ApiError(
+                400,
+                "Existing stock has no valid cost valuation. Correct it before adding inventory."
+            );
+        }
+
+        const appliedUnitCost =
+            direction === "IN" ? roundCost(unitCost as number) : undefined;
+        const newAverageCost =
+            direction === "IN"
+                ? calculateWeightedAverageUnitCost({
+                    existingQuantity: stockBefore,
+                    existingUnitCost: currentAverageCost,
+                    incomingQuantity: quantity,
+                    incomingUnitCost: appliedUnitCost as number,
+                })
+                : currentAverageCost;
 
         const updateResult = await Variant.updateOne(
+            { _id: variant._id, stock: stockBefore },
             {
-                _id: variant._id,
-                stock: stockBefore,
-            },
-            {
-                $set: { stock: newStock },
+                $set: {
+                    stock: stockAfter,
+                    averageCostPerUnit: newAverageCost,
+                },
             },
             { session }
         );
 
         if (updateResult.modifiedCount !== 1) {
-            throw new Error("Stock changed concurrently. Please retry.");
+            throw new ApiError(409, "Stock changed concurrently. Please retry.");
         }
+
+        const movementType =
+            reason === "DAMAGE"
+                ? "DAMAGE"
+                : reason === "CUSTOMER_RETURN"
+                    ? "CUSTOMER_RETURN"
+                    : "ADJUSTMENT";
+        const valuationForMovement =
+            direction === "IN"
+                ? appliedUnitCost
+                : Number.isFinite(currentAverageCost) && currentAverageCost > 0
+                    ? roundCost(currentAverageCost)
+                    : undefined;
 
         await StockMovement.create(
             [
                 {
                     product: variant.product,
                     variant: variant._id,
-                    movementType: "ADJUSTMENT",
+                    movementType,
                     direction,
                     quantity,
                     stockBefore,
-                    stockAfter: newStock,
+                    stockAfter,
                     referenceType: "MANUAL",
                     performedBy: performedBy
                         ? new Types.ObjectId(performedBy)
                         : undefined,
                     note,
+                    unitCost: valuationForMovement,
+                    totalCost:
+                        valuationForMovement === undefined
+                            ? undefined
+                            : roundCost(valuationForMovement * quantity),
+                    adjustmentReason: reason,
                 },
             ],
             { session }
@@ -291,8 +432,219 @@ const adjustStock = async (
         return {
             variantId: variant._id,
             stockBefore,
-            stockAfter: newStock,
+            stockAfter,
         };
+    });
+};
+
+const recordRawMaterialAdjustment = async (
+    input: RawMaterialAdjustmentInput,
+    existingSession?: ClientSession
+) => {
+    const {
+        rawMaterialId,
+        quantityGrams,
+        direction,
+        unitCostPerGram,
+        reason,
+        performedBy,
+    } = input;
+
+    if (!Types.ObjectId.isValid(rawMaterialId)) {
+        throw new ApiError(400, "Invalid raw material ID");
+    }
+
+    if (!Number.isFinite(quantityGrams) || quantityGrams <= 0) {
+        throw new ApiError(400, "Adjustment quantity must be greater than zero");
+    }
+
+    if (direction !== "IN" && direction !== "OUT") {
+        throw new ApiError(400, "Adjustment direction must be IN or OUT");
+    }
+
+    if (!rawMaterialAdjustmentReasons.includes(reason)) {
+        throw new ApiError(400, "Invalid adjustment reason");
+    }
+
+    validatePerformedBy(performedBy);
+    const note = validateNote(input.note);
+
+    if (
+        direction === "IN" &&
+        (!Number.isFinite(unitCostPerGram) || (unitCostPerGram as number) <= 0)
+    ) {
+        throw new ApiError(
+            400,
+            "Incoming raw-material adjustments require a positive cost per gram"
+        );
+    }
+
+    if (reason === "OPENING_INVENTORY" && direction !== "IN") {
+        throw new ApiError(400, "Opening inventory must increase stock");
+    }
+
+    return runInTransaction(existingSession, async (session) => {
+        const rawMaterial = await RawMaterial.findById(rawMaterialId).session(
+            session
+        );
+
+        if (!rawMaterial) {
+            throw new ApiError(404, "Raw material not found");
+        }
+
+        const stockBefore = rawMaterial.stockGrams;
+
+        if (reason === "OPENING_INVENTORY" && stockBefore !== 0) {
+            throw new ApiError(
+                409,
+                "Opening inventory can only be recorded for a zero-stock raw material"
+            );
+        }
+
+        const stockAfter = roundStock(
+            direction === "IN"
+                ? stockBefore + quantityGrams
+                : stockBefore - quantityGrams
+        );
+
+        if (stockAfter < 0) {
+            throw new ApiError(400, "Insufficient raw-material stock for this adjustment");
+        }
+
+        const currentAverageCost = rawMaterial.averageCostPerGram ?? 0;
+
+        if (
+            direction === "IN" &&
+            stockBefore > 0 &&
+            (!Number.isFinite(currentAverageCost) || currentAverageCost <= 0)
+        ) {
+            throw new ApiError(
+                400,
+                "Existing raw-material stock has no valid cost valuation. Correct it before adding inventory."
+            );
+        }
+
+        const appliedUnitCost =
+            direction === "IN" ? roundCost(unitCostPerGram as number) : undefined;
+        const newAverageCost =
+            direction === "IN"
+                ? calculateWeightedAverageUnitCost({
+                    existingQuantity: stockBefore,
+                    existingUnitCost: currentAverageCost,
+                    incomingQuantity: quantityGrams,
+                    incomingUnitCost: appliedUnitCost as number,
+                })
+                : currentAverageCost;
+
+        const updateResult = await RawMaterial.updateOne(
+            { _id: rawMaterial._id, stockGrams: stockBefore },
+            {
+                $set: {
+                    stockGrams: stockAfter,
+                    averageCostPerGram: newAverageCost,
+                },
+            },
+            { session }
+        );
+
+        if (updateResult.modifiedCount !== 1) {
+            throw new ApiError(409, "Raw-material stock changed concurrently. Please retry.");
+        }
+
+        const valuationForMovement =
+            direction === "IN"
+                ? appliedUnitCost
+                : Number.isFinite(currentAverageCost) && currentAverageCost > 0
+                    ? roundCost(currentAverageCost)
+                    : undefined;
+
+        await RawMaterialMovement.create(
+            [
+                {
+                    rawMaterial: rawMaterial._id,
+                    movementType: "ADJUSTMENT",
+                    direction,
+                    quantityGrams: roundStock(quantityGrams),
+                    stockBefore,
+                    stockAfter,
+                    referenceType: "MANUAL",
+                    performedBy: performedBy
+                        ? new Types.ObjectId(performedBy)
+                        : undefined,
+                    note,
+                    unitCostPerGram: valuationForMovement,
+                    totalCost:
+                        valuationForMovement === undefined
+                            ? undefined
+                            : roundCost(valuationForMovement * quantityGrams),
+                    adjustmentReason: reason,
+                },
+            ],
+            { session }
+        );
+
+        return {
+            rawMaterialId: rawMaterial._id,
+            stockBefore,
+            stockAfter,
+        };
+    });
+};
+
+// Compatibility helper for internal callers that previously adjusted to an
+// absolute balance. Increasing stock now requires cost valuation and records
+// the same auditable movement as the API-facing operation.
+const adjustStock = async (
+    {
+        variantId,
+        newStock,
+        unitCost,
+        reason = "STOCKTAKE_CORRECTION",
+        performedBy,
+        note,
+    }: {
+        variantId: string;
+        newStock: number;
+        unitCost?: number;
+        reason?: VariantAdjustmentReason;
+        performedBy?: string;
+        note?: string;
+    },
+    existingSession?: ClientSession
+): Promise<StockResult> => {
+    if (!Number.isInteger(newStock) || newStock < 0) {
+        throw new ApiError(400, "New stock must be a non-negative integer");
+    }
+
+    return runInTransaction(existingSession, async (session) => {
+        const variant = await Variant.findById(variantId).session(session);
+
+        if (!variant) {
+            throw new ApiError(404, "Variant not found");
+        }
+
+        const difference = newStock - variant.stock;
+
+        if (difference === 0) {
+            return {
+                variantId: variant._id,
+                stockBefore: variant.stock,
+                stockAfter: variant.stock,
+            };
+        }
+
+        return recordVariantAdjustment(
+            {
+                variantId,
+                quantity: Math.abs(difference),
+                direction: difference > 0 ? "IN" : "OUT",
+                unitCost,
+                reason,
+                performedBy,
+                note,
+            },
+            session
+        );
     });
 };
 
@@ -300,6 +652,8 @@ const inventoryService = {
     addStock,
     removeStock,
     adjustStock,
+    recordVariantAdjustment,
+    recordRawMaterialAdjustment,
 };
 
 export default inventoryService;
