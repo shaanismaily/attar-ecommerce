@@ -39,9 +39,6 @@ export const verifyJWT = asyncHandler( async(req, _, next) => {
         next();
 
     } catch (error) {
-        if (error instanceof Error) {
-            throw new ApiError(401, error.message);
-        }
         throw new ApiError(401, "Invalid access token");
     }
 })

@@ -5,6 +5,7 @@ import {
     createExpense,
     getAllExpenses,
     getExpenseById,
+    reverseExpense,
 } from "../controllers/expense.controller.js";
 
 import { verifyJWT } from "../middlewares/auth.middleware.js";
@@ -20,5 +21,7 @@ router.route("/")
 
 router.route("/:id")
     .get(getExpenseById);
+
+router.post("/:id/reversal", reverseExpense);
 
 export default router;

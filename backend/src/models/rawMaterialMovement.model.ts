@@ -12,6 +12,13 @@ export interface IRawMaterialMovement {
     referenceId?: mongoose.Types.ObjectId;
     performedBy?: mongoose.Types.ObjectId;
     note?: string;
+    unitCostPerGram?: number;
+    totalCost?: number;
+    adjustmentReason?:
+        | "OPENING_INVENTORY"
+        | "STOCKTAKE_CORRECTION"
+        | "DAMAGE"
+        | "OTHER";
     createdAt: Date;
 }
 
@@ -62,6 +69,23 @@ const rawMaterialMovementSchema = new Schema<IRawMaterialMovement>(
         note: {
             type: String,
             trim: true,
+        },
+        unitCostPerGram: {
+            type: Number,
+            min: 0,
+        },
+        totalCost: {
+            type: Number,
+            min: 0,
+        },
+        adjustmentReason: {
+            type: String,
+            enum: [
+                "OPENING_INVENTORY",
+                "STOCKTAKE_CORRECTION",
+                "DAMAGE",
+                "OTHER",
+            ],
         },
     },
     { timestamps: { createdAt: true, updatedAt: false } }

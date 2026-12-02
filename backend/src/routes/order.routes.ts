@@ -6,7 +6,8 @@ import { createOrder,
     getOrder,
     cancelOrder,
     getAllOrders,
-    updateOrderStatus
+    updateOrderStatus,
+    updateOrderPaymentStatus
 } from "../controllers/order.controller.js";
 
 
@@ -23,5 +24,6 @@ router.patch("/orders/:orderId/cancel", cancelOrder);
 // Admin routes
 router.get("/admin/orders", verifyAdmin, getAllOrders)
 router.patch("/admin/orders/:orderId/status", verifyAdmin, updateOrderStatus)
+router.patch("/admin/orders/:orderId/payment-status", verifyAdmin, updateOrderPaymentStatus)
 
 export default router;

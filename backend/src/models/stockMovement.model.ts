@@ -3,6 +3,7 @@ import mongoose, { Schema, Types } from "mongoose";
 
 const movementTypes = [
     "PURCHASE",
+    "PRODUCTION",
     "POS_SALE",
     "ONLINE_ORDER",
     "ORDER_CANCELLATION",
@@ -15,9 +16,18 @@ const directions = ["IN", "OUT"] as const;
 
 const referenceTypes = [
     "PURCHASE",
+    "PRODUCTION_BATCH",
     "ORDER",
     "SALE",
     "MANUAL",
+] as const;
+
+const adjustmentReasons = [
+    "OPENING_INVENTORY",
+    "STOCKTAKE_CORRECTION",
+    "DAMAGE",
+    "CUSTOMER_RETURN",
+    "OTHER",
 ] as const;
 
 interface IStockMovement {
@@ -32,6 +42,9 @@ interface IStockMovement {
     referenceId?: Types.ObjectId;
     performedBy?: Types.ObjectId;
     note?: string;
+    unitCost?: number;
+    totalCost?: number;
+    adjustmentReason?: typeof adjustmentReasons[number];
 }
 
 const stockMovementSchema = new Schema<IStockMovement>(
@@ -89,6 +102,18 @@ const stockMovementSchema = new Schema<IStockMovement>(
         note: {
             type: String,
             trim: true,
+        },
+        unitCost: {
+            type: Number,
+            min: 0,
+        },
+        totalCost: {
+            type: Number,
+            min: 0,
+        },
+        adjustmentReason: {
+            type: String,
+            enum: adjustmentReasons,
         },
     },
     { timestamps: true }

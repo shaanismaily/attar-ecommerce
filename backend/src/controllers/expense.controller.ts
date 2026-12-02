@@ -7,6 +7,7 @@ import {
   createExpense as createExpenseService,
   getAllExpenses as getAllExpensesService,
   getExpenseById as getExpenseByIdService,
+  reverseExpense as reverseExpenseService,
 } from "../services/expense.service.js";
 
 export const createExpense = asyncHandler(
@@ -49,5 +50,27 @@ export const getExpenseById = asyncHandler(
     return res
       .status(200)
       .json(new ApiResponse(200, expense, "Expense retrieved successfully"));
+  }
+);
+
+export const reverseExpense = asyncHandler(
+  async (req: Request, res: Response) => {
+    const { id } = req.params;
+
+    if (typeof id !== "string" || !/^[a-f\d]{24}$/i.test(id)) {
+      throw new ApiError(400, "Invalid expense ID");
+    }
+
+    const reversal = await reverseExpenseService({
+      expenseId: id,
+      reason: req.body.reason,
+      reversalDate: req.body.reversalDate,
+      notes: req.body.notes,
+      recordedBy: req.user?._id?.toString() ?? "",
+    });
+
+    return res
+      .status(201)
+      .json(new ApiResponse(201, reversal, "Expense reversal recorded successfully"));
   }
 );

@@ -7,6 +7,7 @@ import {
 } from "../models/rawMaterial.model.js";
 import { Purchase } from "../models/purchase.model.js";
 import { RawMaterialMovement } from "../models/rawMaterialMovement.model.js";
+import { allocateAdditionalCosts } from "../utils/inventoryValuation.js";
 
 interface CreatePurchaseItem {
     rawMaterialId: string;
@@ -249,34 +250,16 @@ export const createPurchase = async (input: CreatePurchaseInput) => {
                         ? "PAID"
                         : "PARTIAL";
 
-            let allocatedSoFar = 0;
+            const allocatedAdditionalCosts = allocateAdditionalCosts(
+                preparedItems.map((item) => ({
+                    subtotal: item.subtotal,
+                    quantity: item.quantityGrams,
+                })),
+                additionalCosts
+            );
 
             const purchaseItems = preparedItems.map((item, index) => {
-                let allocation: number;
-
-                if (index === preparedItems.length - 1) {
-                    allocation = roundMoney(
-                        additionalCosts - allocatedSoFar
-                    );
-                } else {
-                    const weight =
-                        itemsTotal > 0
-                            ? item.subtotal / itemsTotal
-                            : item.quantityGrams /
-                              preparedItems.reduce(
-                                  (sum, current) =>
-                                      sum + current.quantityGrams,
-                                  0
-                              );
-
-                    allocation = roundMoney(
-                        additionalCosts * weight
-                    );
-
-                    allocatedSoFar = roundMoney(
-                        allocatedSoFar + allocation
-                    );
-                }
+                const allocation = allocatedAdditionalCosts[index];
 
                 const landedCostPerGram = roundCost(
                     (item.subtotal + allocation) /

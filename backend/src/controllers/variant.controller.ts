@@ -5,23 +5,48 @@ import { ApiResponse } from "../utils/ApiResponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import mongoose from "mongoose";
 
+const allowedVolumes = [3, 6, 12] as const;
+type VariantVolume = (typeof allowedVolumes)[number];
+
 const createVariant = asyncHandler(async (req, res) => {
-  const { productId, volume, price, isAvailable, stock } = req.body;
+  const { productId, volume, price, isAvailable, stock, averageCostPerUnit } =
+    req.body;
 
   if (typeof productId !== "string" || !mongoose.isValidObjectId(productId)) {
     throw new ApiError(400, "Invalid product ID");
   }
 
-  if (volume <= 0) {
-    throw new ApiError(400, "Volume must be a positive number");
+  if (
+    typeof volume !== "number" ||
+    !Number.isInteger(volume) ||
+    !allowedVolumes.includes(volume as VariantVolume)
+  ) {
+    throw new ApiError(400, "Variant volume must be 3, 6, or 12 ml");
   }
 
-  if (typeof price !== "number" || price < 0) {
+  if (typeof price !== "number" || !Number.isFinite(price) || price < 0) {
     throw new ApiError(400, "Price must be a valid number");
   }
 
-  if (typeof stock !== "number" || stock < 0) {
-    throw new ApiError(400, "Stock must be a valid number");
+  if (
+    stock !== undefined &&
+    (typeof stock !== "number" || !Number.isInteger(stock) || stock !== 0)
+  ) {
+    throw new ApiError(
+      400,
+      "New variants must start with zero stock. Use an audited inventory operation to establish opening stock."
+    );
+  }
+
+  if (averageCostPerUnit !== undefined) {
+    throw new ApiError(
+      400,
+      "Variant cost is calculated by inventory operations and cannot be set during creation"
+    );
+  }
+
+  if (isAvailable !== undefined && typeof isAvailable !== "boolean") {
+    throw new ApiError(400, "Variant availability must be a boolean");
   }
 
   const product = await Product.findById(productId);
@@ -32,10 +57,10 @@ const createVariant = asyncHandler(async (req, res) => {
 
   const variant = await Variant.create({
     product: productId,
-    volume,
+    volume: volume as VariantVolume,
     price,
     isAvailable: isAvailable ?? true,
-    stock,
+    stock: 0,
   });
 
   return res
@@ -45,13 +70,24 @@ const createVariant = asyncHandler(async (req, res) => {
 
 const updateVariant = asyncHandler(async (req, res) => {
   const { variantId } = req.params;
-  const { product, volume, price, stock, isAvailable } = req.body;
+  const { product, volume, price, stock, averageCostPerUnit, isAvailable } =
+    req.body;
+
+  if (!mongoose.isValidObjectId(variantId)) {
+    throw new ApiError(400, "Invalid variant ID");
+  }
+
+  if (stock !== undefined || averageCostPerUnit !== undefined) {
+    throw new ApiError(
+      400,
+      "Stock and cost valuation are managed through audited inventory operations"
+    );
+  }
 
   if (
     product === undefined &&
     volume === undefined &&
     price === undefined &&
-    stock === undefined &&
     isAvailable === undefined
   ) {
     throw new ApiError(400, "At least one field is required");
@@ -63,27 +99,35 @@ const updateVariant = asyncHandler(async (req, res) => {
   }
 
   if (product !== undefined) {
-    const productExists = await Product.exists({
-      _id: product,
-    });
-
-    if (!productExists) {
-      throw new ApiError(404, "Product not found");
-    }
-
-    variant.product = product;
+    throw new ApiError(
+      400,
+      "A variant cannot be moved to another product after creation"
+    );
   }
 
   if (volume !== undefined) {
-    variant.volume = volume;
+    if (
+      typeof volume !== "number" ||
+      !Number.isInteger(volume) ||
+      !allowedVolumes.includes(volume as VariantVolume)
+    ) {
+      throw new ApiError(400, "Variant volume must be 3, 6, or 12 ml");
+    }
+
+    variant.volume = volume as VariantVolume;
   }
   if (price !== undefined) {
+    if (typeof price !== "number" || !Number.isFinite(price) || price < 0) {
+      throw new ApiError(400, "Price must be a valid number");
+    }
+
     variant.price = price;
   }
-  if (stock !== undefined) {
-    variant.stock = stock;
-  }
   if (isAvailable !== undefined) {
+    if (typeof isAvailable !== "boolean") {
+      throw new ApiError(400, "Variant availability must be a boolean");
+    }
+
     variant.isAvailable = isAvailable;
   }
 
@@ -96,6 +140,10 @@ const updateVariant = asyncHandler(async (req, res) => {
 
 const getVariants = asyncHandler(async (req, res) => {
   const { productId } = req.params;
+
+  if (!mongoose.isValidObjectId(productId)) {
+    throw new ApiError(400, "Invalid product ID");
+  }
 
   const product = await Product.exists({
     _id: productId,

@@ -1,4 +1,5 @@
 import { Category } from "../models/category.model.js";
+import { Product } from "../models/product.model.js";
 import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
@@ -156,12 +157,28 @@ const updateImage = asyncHandler(async (req, res) => {
 });
 
 const deleteCategory = asyncHandler(async (req, res) => {
-    const deletedCategory = await Category.findByIdAndDelete(req.params.categoryId);
+    const category = await Category.findById(req.params.categoryId);
 
-    if (!deletedCategory) throw new ApiError(404, "Category not found");
+    if (!category) throw new ApiError(404, "Category not found");
 
-    if (deletedCategory.imagePublicId) {
-        await deleteFromCloudinary(deletedCategory.imagePublicId);
+    // Preserve the category relationship for products and their historical
+    // inventory/sales records. An inactive category is hidden from ordinary
+    // catalogue use without losing accounting context.
+    const hasProducts = await Product.exists({ category: category._id });
+
+    if (hasProducts) {
+        category.isActive = false;
+        await category.save();
+
+        return res.status(200).json(
+            new ApiResponse(200, category, "Category archived because it is referenced by products")
+        );
+    }
+
+    await Category.deleteOne({ _id: category._id });
+
+    if (category.imagePublicId) {
+        await deleteFromCloudinary(category.imagePublicId);
     }
 
     return res.status(200).json(

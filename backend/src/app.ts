@@ -1,14 +1,42 @@
 import express, { type ErrorRequestHandler } from "express";
 import cookieParser from "cookie-parser";
 import cors from "cors";
+import multer from "multer";
 import connectDB from "./db/index.js";
+import { ApiError } from "./utils/ApiError.js";
 
 const app = express();
 
-app.use(cors({
-    origin: process.env.CORS_ORIGIN,
-    credentials: true
-}))
+const allowedOrigins = new Set(
+  (process.env.CORS_ORIGIN ?? "")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean)
+);
+
+if (process.env.NODE_ENV === "production" && allowedOrigins.size === 0) {
+  throw new Error("CORS_ORIGIN must be configured in production");
+}
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      // Non-browser requests do not carry an Origin header. Browser requests
+      // must match an explicitly configured frontend origin.
+      if (
+        !origin ||
+        allowedOrigins.has(origin) ||
+        (process.env.NODE_ENV !== "production" && allowedOrigins.size === 0)
+      ) {
+        callback(null, true);
+        return;
+      }
+
+      callback(new ApiError(403, "Origin is not allowed"));
+    },
+    credentials: true,
+  })
+);
 
 app.use(express.json({limit: "16kb"}))
 app.use(express.urlencoded({ extended: true, limit: "16kb" }))
@@ -39,6 +67,8 @@ import saleRouter from "./routes/sale.routes.js";
 import expenseRouter from "./routes/expense.routes.js";
 import reportRouter from "./routes/report.routes.js";
 import customerRouter from "./routes/customer.routes.js";
+import inventoryRouter from "./routes/inventory.routes.js";
+import supplierPaymentRouter from "./routes/supplierPayment.routes.js";
 
 app.use("/api/v1", healthcheckRouter)
 app.use("/api/v1/users", userRouter)
@@ -56,18 +86,32 @@ app.use("/api/v1/sales", saleRouter)
 app.use("/api/v1/expenses", expenseRouter);
 app.use("/api/v1/reports", reportRouter);
 app.use("/api/v1/customers", customerRouter)
+app.use("/api/v1/inventory", inventoryRouter)
+app.use("/api/v1/supplier-payments", supplierPaymentRouter)
 
 
 const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
   const isValidationError = err?.name === "ValidationError";
   const isDuplicateKeyError = err?.code === 11000;
-  const statusCode = isValidationError
+  const isMulterError = err instanceof multer.MulterError;
+  const isMalformedJson = err instanceof SyntaxError && "body" in err;
+  const statusCode = isMalformedJson
+    ? 400
+    : isMulterError
+      ? 400
+      : isValidationError
     ? 400
     : isDuplicateKeyError
       ? 409
       : err.statusCode || 500;
 
-  const message = isValidationError
+  const message = isMalformedJson
+    ? "Invalid JSON request body"
+    : isMulterError && err.code === "LIMIT_FILE_SIZE"
+      ? "Each uploaded image must be 5 MB or smaller"
+      : isMulterError
+        ? "Invalid image upload"
+        : isValidationError
     ? "Validation failed"
     : isDuplicateKeyError
       ? "A record with this value already exists"

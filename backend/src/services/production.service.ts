@@ -24,6 +24,146 @@ const roundCost = (value: number) => Number(value.toFixed(4));
 
 const roundStock = (value: number) => Number(value.toFixed(3));
 
+const parsePositiveInteger = (
+  value: unknown,
+  field: string,
+  fallback: number,
+  maximum: number
+) => {
+  if (value === undefined) {
+    return fallback;
+  }
+
+  if (typeof value !== "string" && typeof value !== "number") {
+    throw new ApiError(400, `Invalid ${field}`);
+  }
+
+  const parsed = Number(value);
+
+  if (!Number.isInteger(parsed) || parsed < 1 || parsed > maximum) {
+    throw new ApiError(400, `Invalid ${field}`);
+  }
+
+  return parsed;
+};
+
+const parseDate = (value: unknown, field: string, endOfDay: boolean) => {
+  if (value === undefined) {
+    return undefined;
+  }
+
+  if (typeof value !== "string" || !value.trim()) {
+    throw new ApiError(400, `Invalid ${field}`);
+  }
+
+  const parsed = new Date(value);
+
+  if (Number.isNaN(parsed.getTime())) {
+    throw new ApiError(400, `Invalid ${field}`);
+  }
+
+  if (endOfDay) {
+    parsed.setHours(23, 59, 59, 999);
+  } else {
+    parsed.setHours(0, 0, 0, 0);
+  }
+
+  return parsed;
+};
+
+interface ProductionListQuery {
+  page?: unknown;
+  limit?: unknown;
+  rawMaterialId?: unknown;
+  startDate?: unknown;
+  endDate?: unknown;
+}
+
+export const getProductionBatches = async (query: ProductionListQuery) => {
+  const page = parsePositiveInteger(query.page, "page", 1, 1_000_000);
+  const limit = parsePositiveInteger(query.limit, "limit", 20, 100);
+  const filter: Record<string, unknown> = {};
+
+  if (query.rawMaterialId !== undefined) {
+    if (
+      typeof query.rawMaterialId !== "string" ||
+      !Types.ObjectId.isValid(query.rawMaterialId)
+    ) {
+      throw new ApiError(400, "Invalid raw material ID");
+    }
+
+    filter.rawMaterial = query.rawMaterialId;
+  }
+
+  const startDate = parseDate(query.startDate, "start date", false);
+  const endDate = parseDate(query.endDate, "end date", true);
+
+  if (startDate && endDate && startDate > endDate) {
+    throw new ApiError(400, "Start date cannot be after end date");
+  }
+
+  if (startDate || endDate) {
+    filter.productionDate = {
+      ...(startDate ? { $gte: startDate } : {}),
+      ...(endDate ? { $lte: endDate } : {}),
+    };
+  }
+
+  const [batches, totalBatches] = await Promise.all([
+    ProductionBatch.find(filter)
+      .populate("rawMaterial", "name sku densityGramsPerMl")
+      .populate("producedBy", "fullName email")
+      .populate({
+        path: "outputs.variant",
+        select: "volume product",
+        populate: {
+          path: "product",
+          select: "name slug",
+        },
+      })
+      .sort({ productionDate: -1, createdAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .lean(),
+    ProductionBatch.countDocuments(filter),
+  ]);
+
+  return {
+    batches,
+    pagination: {
+      currentPage: page,
+      totalPages: Math.max(1, Math.ceil(totalBatches / limit)),
+      totalBatches,
+      limit,
+    },
+  };
+};
+
+export const getProductionBatchById = async (batchId: string) => {
+  if (!Types.ObjectId.isValid(batchId)) {
+    throw new ApiError(400, "Invalid production batch ID");
+  }
+
+  const batch = await ProductionBatch.findById(batchId)
+    .populate("rawMaterial", "name sku densityGramsPerMl")
+    .populate("producedBy", "fullName email")
+    .populate({
+      path: "outputs.variant",
+      select: "volume stock price averageCostPerUnit product",
+      populate: {
+        path: "product",
+        select: "name slug",
+      },
+    })
+    .lean();
+
+  if (!batch) {
+    throw new ApiError(404, "Production batch not found");
+  }
+
+  return batch;
+};
+
 export const createProductionBatch = async (input: CreateProductionInput) => {
   const { rawMaterialId, outputs, productionDate, notes, producedBy } = input;
 
@@ -272,12 +412,12 @@ export const createProductionBatch = async (input: CreateProductionInput) => {
             {
               product: variant.product,
               variant: variant._id,
-              movementType: "PURCHASE",
+              movementType: "PRODUCTION",
               direction: "IN",
               quantity: output.bottleCount,
               stockBefore: variantStockBefore,
               stockAfter: variantStockAfter,
-              referenceType: "MANUAL",
+              referenceType: "PRODUCTION_BATCH",
               referenceId: batch._id,
               performedBy: producedBy,
               note: "Finished stock added through bottling",

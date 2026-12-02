@@ -4,6 +4,8 @@ type OrderStatus = "pending" | "packed" | "shipped" | "delivered" | "cancelled";
 
 type PaymentStatus = "pending" | "paid" | "failed" | "refunded";
 
+type PaymentMethod = "CASH_ON_DELIVERY" | "MANUAL_UPI";
+
 interface IShippingAddressSnapshot {
   firstName: string;
   lastName: string;
@@ -25,6 +27,7 @@ interface IOrderItem {
   volume: number;
   price: number;
   quantity: number;
+  subtotal: number;
 
   unitCost?: number;
   totalCost?: number;
@@ -36,10 +39,13 @@ interface IOrder {
 
   orderedBy: Types.ObjectId;
 
+  subtotal: number;
+  shippingCharge: number;
   totalAmount: number;
 
   orderStatus: OrderStatus;
   paymentStatus: PaymentStatus;
+  paymentMethod: PaymentMethod;
   deliveredAt?: Date;
 
   totalCost?: number;
@@ -152,6 +158,11 @@ const orderItemSchema = new Schema<IOrderItem>(
       required: true,
       min: 1,
     },
+    subtotal: {
+      type: Number,
+      required: true,
+      min: 0,
+    },
     unitCost: {
       type: Number,
       min: 0,
@@ -182,6 +193,19 @@ const orderSchema = new Schema<IOrder, Model<IOrder>>(
       required: true,
       min: 0,
     },
+    subtotal: {
+      type: Number,
+      required: true,
+      min: 0,
+    },
+    // V1 has no owner-configured delivery pricing yet. The controller owns the
+    // policy and persists its result instead of accepting a client total.
+    shippingCharge: {
+      type: Number,
+      required: true,
+      default: 0,
+      min: 0,
+    },
     totalCost: {
       type: Number,
       min: 0,
@@ -202,6 +226,16 @@ const orderSchema = new Schema<IOrder, Model<IOrder>>(
       type: String,
       enum: ["pending", "paid", "failed", "refunded"],
       default: "pending",
+      required: true,
+    },
+
+    // Neither of these methods means payment has succeeded. A staff member
+    // must set paymentStatus through the admin lifecycle endpoint after
+    // collecting/verifying the payment.
+    paymentMethod: {
+      type: String,
+      enum: ["CASH_ON_DELIVERY", "MANUAL_UPI"],
+      default: "CASH_ON_DELIVERY",
       required: true,
     },
 
@@ -238,5 +272,6 @@ orderSchema.index({ orderedBy: 1 });
 orderSchema.index({ createdAt: -1 });
 orderSchema.index({ orderStatus: 1 });
 orderSchema.index({ orderStatus: 1, deliveredAt: -1, paymentStatus: 1 });
+orderSchema.index({ paymentStatus: 1, createdAt: -1 });
 
 export const Order = mongoose.model<IOrder>("Order", orderSchema);

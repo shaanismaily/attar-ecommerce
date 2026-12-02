@@ -3,6 +3,8 @@ import { Types } from "mongoose";
 import { Expense } from "../models/expense.model.js";
 import { Order } from "../models/order.model.js";
 import { Sale } from "../models/sale.model.js";
+import { Variant } from "../models/variant.model.js";
+import { RawMaterial } from "../models/rawMaterial.model.js";
 import { ApiError } from "../utils/ApiError.js";
 
 type ReportPeriod = "daily" | "monthly" | "custom";
@@ -14,6 +16,10 @@ interface ProfitAndLossReportInput {
   startDate?: string;
   endDate?: string;
   timezone?: string;
+}
+
+interface ProductPerformanceQuery extends ProfitAndLossReportInput {
+  limit?: string;
 }
 
 interface ReportRange {
@@ -49,6 +55,7 @@ const SAMPLE_LIMIT = 25;
 
 const toPaise = (amount: number) => Math.round(amount * 100);
 const fromPaise = (paise: number) => paise / 100;
+const roundMoney = (amount: number) => fromPaise(toPaise(amount));
 
 const requireValidDate = (value: string, fieldName: string) => {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
@@ -312,7 +319,7 @@ export const getProfitAndLossReport = async (
   const range = buildReportRange(input);
   const onlineOrderMatch = {
     orderStatus: "delivered",
-    paymentStatus: { $ne: "refunded" },
+    paymentStatus: "paid",
   };
 
   const [
@@ -320,6 +327,7 @@ export const getProfitAndLossReport = async (
     onlineResult,
     expenseResult,
     refundedOnlineOrders,
+    unpaidDeliveredOnlineOrders,
     unattributableOrderCount,
     unattributableOrderSamples,
   ] = await Promise.all([
@@ -339,7 +347,18 @@ export const getProfitAndLossReport = async (
           $group: {
             _id: null,
             totalPaise: {
-              $sum: { $round: [{ $multiply: ["$amount", 100] }, 0] },
+              $sum: {
+                $cond: [
+                  { $eq: ["$isReversal", true] },
+                  {
+                    $multiply: [
+                      { $round: [{ $multiply: ["$amount", 100] }, 0] },
+                      -1,
+                    ],
+                  },
+                  { $round: [{ $multiply: ["$amount", 100] }, 0] },
+                ],
+              },
             },
             documentCount: { $sum: 1 },
           },
@@ -352,12 +371,17 @@ export const getProfitAndLossReport = async (
       }),
       Order.countDocuments({
         orderStatus: "delivered",
-        paymentStatus: { $ne: "refunded" },
+        paymentStatus: { $ne: "paid" },
+        deliveredAt: { $gte: range.startAt, $lt: range.endAtExclusive },
+      }),
+      Order.countDocuments({
+        orderStatus: "delivered",
+        paymentStatus: "paid",
         deliveredAt: { $exists: false },
       }),
       Order.find({
         orderStatus: "delivered",
-        paymentStatus: { $ne: "refunded" },
+        paymentStatus: "paid",
         deliveredAt: { $exists: false },
       })
         .select("_id")
@@ -396,9 +420,9 @@ export const getProfitAndLossReport = async (
   return {
     accountingBasis: {
       revenueRecognition:
-        "POS revenue is recognized on sale creation. Online revenue is recognized only when an order is delivered.",
+        "POS revenue is recognized on sale creation. Online revenue is recognized only when an order is delivered and paid.",
       onlineOrderCriteria:
-        "Delivered orders are included regardless of payment status, except refunded orders, which are excluded.",
+        "Only delivered orders with a paid payment status are included. Pending, failed, and refunded payments are excluded.",
       cogsBasis:
         "COGS uses sale and order cost snapshots captured at the time of sale; it is never recalculated from current inventory costs.",
       expenseBasis:
@@ -440,17 +464,365 @@ export const getProfitAndLossReport = async (
             : null,
       },
       excludedRefundedOnlineOrders: refundedOnlineOrders,
+      excludedDeliveredButUnpaidOnlineOrders: unpaidDeliveredOnlineOrders,
       unattributableHistoricalOnlineDeliveries: {
         count: unattributableOrderCount,
         sampleIds: unattributableOrderSamples.map((order) => order._id.toString()),
         reason:
-          "These delivered, non-refunded orders have no deliveredAt timestamp, so they cannot be assigned to a reporting period without guessing.",
+          "These delivered, paid orders have no deliveredAt timestamp, so they cannot be assigned to a reporting period without guessing.",
       },
       recordCounts: {
         posSales: posSummary.documentCount,
         onlineOrders: onlineSummary.documentCount,
         expenses: expenses.documentCount,
       },
+    },
+  };
+};
+
+const getReportPeriod = (range: ReportRange) => ({
+  type: range.period,
+  timezone: range.timezone,
+  startDate: range.startDate,
+  endDate: range.endDate,
+  startAt: range.startAt.toISOString(),
+  endAtExclusive: range.endAtExclusive.toISOString(),
+});
+
+export const getSalesBreakdownReport = async (
+  input: ProfitAndLossReportInput
+) => {
+  const range = buildReportRange(input);
+  const onlineMatch = {
+    orderStatus: "delivered",
+    paymentStatus: "paid",
+    deliveredAt: { $gte: range.startAt, $lt: range.endAtExclusive },
+  };
+
+  const [pos, online] = await Promise.all([
+    Sale.aggregate<{ revenue: number; transactions: number; units: number }>([
+      { $match: { createdAt: { $gte: range.startAt, $lt: range.endAtExclusive } } },
+      {
+        $group: {
+          _id: null,
+          revenue: { $sum: "$totalAmount" },
+          transactions: { $sum: 1 },
+          units: { $sum: { $sum: "$items.quantity" } },
+        },
+      },
+    ]),
+    Order.aggregate<{ revenue: number; transactions: number; units: number }>([
+      { $match: onlineMatch },
+      {
+        $group: {
+          _id: null,
+          revenue: { $sum: "$totalAmount" },
+          transactions: { $sum: 1 },
+          units: { $sum: { $sum: "$orderItems.quantity" } },
+        },
+      },
+    ]),
+  ]);
+
+  const posSummary = pos[0] ?? { revenue: 0, transactions: 0, units: 0 };
+  const onlineSummary = online[0] ?? {
+    revenue: 0,
+    transactions: 0,
+    units: 0,
+  };
+
+  return {
+    period: getReportPeriod(range),
+    channels: {
+      pos: {
+        revenue: roundMoney(posSummary.revenue),
+        transactions: posSummary.transactions,
+        units: posSummary.units,
+      },
+      online: {
+        revenue: roundMoney(onlineSummary.revenue),
+        transactions: onlineSummary.transactions,
+        units: onlineSummary.units,
+      },
+    },
+    totals: {
+      revenue: roundMoney(posSummary.revenue + onlineSummary.revenue),
+      transactions: posSummary.transactions + onlineSummary.transactions,
+      units: posSummary.units + onlineSummary.units,
+    },
+    accountingBasis:
+      "POS sales are recognized on creation. Online sales are recognized only when delivered and paid.",
+  };
+};
+
+export const getExpenseBreakdownReport = async (
+  input: ProfitAndLossReportInput
+) => {
+  const range = buildReportRange(input);
+  const rows = await Expense.aggregate<{
+    _id: string;
+    amount: number;
+    count: number;
+  }>([
+    {
+      $match: {
+        expenseDate: { $gte: range.startAt, $lt: range.endAtExclusive },
+      },
+    },
+    {
+      $group: {
+        _id: "$category",
+        amount: {
+          $sum: {
+            $cond: [
+              { $eq: ["$isReversal", true] },
+              { $multiply: ["$amount", -1] },
+              "$amount",
+            ],
+          },
+        },
+        count: { $sum: 1 },
+      },
+    },
+    { $sort: { amount: -1, _id: 1 } },
+  ]);
+
+  const totalAmount = rows.reduce((sum, row) => sum + row.amount, 0);
+
+  return {
+    period: getReportPeriod(range),
+    categories: rows.map((row) => ({
+      category: row._id,
+      amount: roundMoney(row.amount),
+      count: row.count,
+    })),
+    totalAmount: roundMoney(totalAmount),
+    accountingBasis:
+      "Expenses are grouped by expenseDate and exclude costs capitalized into purchase or production records.",
+  };
+};
+
+interface ProductPerformanceRow {
+  productId: Types.ObjectId;
+  productName: string;
+  volume: number;
+  revenue: number;
+  units: number;
+  cogs: number;
+  costedUnits: number;
+  incompleteCostUnits: number;
+}
+
+const productPerformancePipeline = (
+  source: "pos" | "online",
+  range: ReportRange
+) => {
+  const itemField = source === "pos" ? "$items" : "$orderItems";
+  const dateField = source === "pos" ? "createdAt" : "deliveredAt";
+  const baseMatch =
+    source === "pos"
+      ? { [dateField]: { $gte: range.startAt, $lt: range.endAtExclusive } }
+      : {
+          orderStatus: "delivered",
+          paymentStatus: "paid",
+          [dateField]: { $gte: range.startAt, $lt: range.endAtExclusive },
+        };
+
+  const itemTotalCost = `${itemField}.totalCost`;
+  const itemQuantity = `${itemField}.quantity`;
+
+  return [
+    { $match: baseMatch },
+    { $unwind: itemField },
+    {
+      $group: {
+        _id: {
+          product: `${itemField}.product`,
+          volume: `${itemField}.volume`,
+          name: `${itemField}.productName`,
+        },
+        revenue: { $sum: `${itemField}.subtotal` },
+        units: { $sum: itemQuantity },
+        cogs: {
+          $sum: {
+            $cond: [
+              { $in: [{ $type: itemTotalCost }, MONGO_NUMERIC_TYPES] },
+              itemTotalCost,
+              0,
+            ],
+          },
+        },
+        costedUnits: {
+          $sum: {
+            $cond: [
+              { $in: [{ $type: itemTotalCost }, MONGO_NUMERIC_TYPES] },
+              itemQuantity,
+              0,
+            ],
+          },
+        },
+        incompleteCostUnits: {
+          $sum: {
+            $cond: [
+              { $in: [{ $type: itemTotalCost }, MONGO_NUMERIC_TYPES] },
+              0,
+              itemQuantity,
+            ],
+          },
+        },
+      },
+    },
+    {
+      $project: {
+        _id: 0,
+        productId: "$_id.product",
+        productName: "$_id.name",
+        volume: "$_id.volume",
+        revenue: 1,
+        units: 1,
+        cogs: 1,
+        costedUnits: 1,
+        incompleteCostUnits: 1,
+      },
+    },
+  ];
+};
+
+export const getProductPerformanceReport = async (
+  input: ProductPerformanceQuery
+) => {
+  const range = buildReportRange(input);
+  const limit = input.limit === undefined ? 25 : Number(input.limit);
+
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+    throw new ApiError(400, "limit must be an integer between 1 and 100");
+  }
+
+  const [posRows, onlineRows] = await Promise.all([
+    Sale.aggregate<ProductPerformanceRow>(productPerformancePipeline("pos", range)),
+    Order.aggregate<ProductPerformanceRow>(
+      productPerformancePipeline("online", range)
+    ),
+  ]);
+  const combined = new Map<string, ProductPerformanceRow>();
+
+  for (const row of [...posRows, ...onlineRows]) {
+    const key = `${row.productId.toString()}:${row.volume}`;
+    const existing = combined.get(key);
+
+    combined.set(
+      key,
+      existing
+        ? {
+            ...existing,
+            revenue: existing.revenue + row.revenue,
+            units: existing.units + row.units,
+            cogs: existing.cogs + row.cogs,
+            costedUnits: existing.costedUnits + row.costedUnits,
+            incompleteCostUnits:
+              existing.incompleteCostUnits + row.incompleteCostUnits,
+          }
+        : row
+    );
+  }
+
+  const products = [...combined.values()]
+    .sort((left, right) => right.revenue - left.revenue)
+    .slice(0, limit)
+    .map((row) => {
+      const valuationComplete = row.incompleteCostUnits === 0;
+      const cogs = valuationComplete ? roundMoney(row.cogs) : null;
+
+      return {
+        productId: row.productId.toString(),
+        productName: row.productName,
+        volume: row.volume,
+        units: row.units,
+        revenue: roundMoney(row.revenue),
+        cogs,
+        grossProfit:
+          cogs === null ? null : roundMoney(row.revenue - cogs),
+        costedUnits: row.costedUnits,
+        incompleteCostUnits: row.incompleteCostUnits,
+      };
+    });
+
+  return {
+    period: getReportPeriod(range),
+    products,
+    dataQuality: {
+      productsWithIncompleteCogs: products.filter(
+        (product) => product.incompleteCostUnits > 0
+      ).length,
+      impact:
+        products.some((product) => product.incompleteCostUnits > 0)
+          ? "Rows with incomplete historical cost snapshots return null COGS and gross profit."
+          : null,
+    },
+    accountingBasis:
+      "Performance uses immutable POS and delivered/paid online order item snapshots, not current product prices or costs.",
+  };
+};
+
+export const getInventoryValuationReport = async () => {
+  const [variants, rawMaterials] = await Promise.all([
+    Variant.find()
+      .populate("product", "name slug")
+      .select("product volume stock averageCostPerUnit isAvailable")
+      .lean(),
+    RawMaterial.find()
+      .populate("product", "name slug")
+      .select(
+        "name sku product stockGrams averageCostPerGram minimumStockGrams isActive"
+      )
+      .lean(),
+  ]);
+  const invalidVariants = variants.filter(
+    (variant) =>
+      variant.stock > 0 &&
+      (!Number.isFinite(variant.averageCostPerUnit) ||
+        variant.averageCostPerUnit <= 0)
+  );
+  const invalidRawMaterials = rawMaterials.filter(
+    (material) =>
+      material.stockGrams > 0 &&
+      (!Number.isFinite(material.averageCostPerGram) ||
+        material.averageCostPerGram <= 0)
+  );
+  const finishedValue = variants.reduce(
+    (total, variant) =>
+      total +
+      (variant.stock > 0 && variant.averageCostPerUnit > 0
+        ? variant.stock * variant.averageCostPerUnit
+        : 0),
+    0
+  );
+  const rawMaterialValue = rawMaterials.reduce(
+    (total, material) =>
+      total +
+      (material.stockGrams > 0 && material.averageCostPerGram > 0
+        ? material.stockGrams * material.averageCostPerGram
+        : 0),
+    0
+  );
+
+  return {
+    totals: {
+      finishedProducts: roundMoney(finishedValue),
+      rawMaterials: roundMoney(rawMaterialValue),
+      total: roundMoney(finishedValue + rawMaterialValue),
+      isComplete:
+        invalidVariants.length === 0 && invalidRawMaterials.length === 0,
+    },
+    dataQuality: {
+      variantsWithMissingCost: invalidVariants.map((variant) => variant._id.toString()),
+      rawMaterialsWithMissingCost: invalidRawMaterials.map((material) =>
+        material._id.toString()
+      ),
+      impact:
+        invalidVariants.length || invalidRawMaterials.length
+          ? "The displayed valuation excludes stock with missing or invalid cost valuation."
+          : null,
     },
   };
 };

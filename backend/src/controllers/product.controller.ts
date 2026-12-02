@@ -100,8 +100,8 @@ const createProduct = asyncHandler(async (req, res) => {
       const value = variant as Record<string, unknown>;
       const { volume, price, stock, isAvailable } = value;
 
-      if (volume === undefined || price === undefined || stock === undefined) {
-        throw new ApiError(400, "Each variant must have volume, price and stock");
+      if (volume === undefined || price === undefined) {
+        throw new ApiError(400, "Each variant must have volume and price");
       }
 
       if (
@@ -116,11 +116,22 @@ const createProduct = asyncHandler(async (req, res) => {
       }
 
       if (
-        typeof stock !== "number" ||
-        !Number.isInteger(stock) ||
-        stock < 0
+        stock !== undefined &&
+        (typeof stock !== "number" ||
+          !Number.isInteger(stock) ||
+          stock !== 0)
       ) {
-        throw new ApiError(400, "Variant stock must be a non-negative integer");
+        throw new ApiError(
+          400,
+          "New variants must start with zero stock. Use an audited inventory operation to establish opening stock."
+        );
+      }
+
+      if ("averageCostPerUnit" in value) {
+        throw new ApiError(
+          400,
+          "Variant cost is calculated by inventory operations and cannot be set during product creation"
+        );
       }
 
       if (isAvailable !== undefined && typeof isAvailable !== "boolean") {
@@ -136,7 +147,7 @@ const createProduct = asyncHandler(async (req, res) => {
       return {
         volume: volume as 3 | 6 | 12,
         price,
-        stock,
+        stock: 0,
         isAvailable: isAvailable ?? true,
       };
     }
@@ -276,19 +287,20 @@ const createProduct = asyncHandler(async (req, res) => {
   };
 
   const imageUrls: ImageUrl[] = [];
-
-  for (const file of imageFiles) {
-    const uploadedImage = await uploadOnCloudinary(file.path);
-
-    if (!uploadedImage) {
-      throw new ApiError(500, "Failed to upload image");
+  const cleanupUploadedImages = async () => {
+    for (const image of imageUrls) {
+      try {
+        await deleteFromCloudinary(image.publicId);
+      } catch (cleanupError) {
+        // Preserve the original request failure while recording an orphaned
+        // upload that requires operational cleanup.
+        console.error(
+          `Failed to compensate Cloudinary upload ${image.publicId}`,
+          cleanupError
+        );
+      }
     }
-
-    imageUrls.push({
-      url: uploadedImage.secure_url,
-      publicId: uploadedImage.public_id,
-    });
-  }
+  };
 
   // ------------------------------------------
   // Parse booleans
@@ -306,59 +318,87 @@ const createProduct = asyncHandler(async (req, res) => {
   // Create product and variants atomically
   // ------------------------------------------
 
-  const session = await mongoose.startSession();
   let productId: mongoose.Types.ObjectId | undefined;
   let createdVariants: unknown[] = [];
+  let productPersisted = false;
 
   try {
-    await session.withTransaction(async () => {
-      const [existedProduct, category] = await Promise.all([
-        Product.exists({ slug: generatedSlug }).session(session),
-        Category.findById(categoryId).session(session),
-      ]);
+    for (const file of imageFiles) {
+      const uploadedImage = await uploadOnCloudinary(file.path);
 
-      if (existedProduct) {
-        throw new ApiError(409, "Product already exists");
+      if (!uploadedImage) {
+        throw new ApiError(500, "Failed to upload image");
       }
 
-      if (!category) {
-        throw new ApiError(404, "Category not found");
-      }
+      imageUrls.push({
+        url: uploadedImage.secure_url,
+        publicId: uploadedImage.public_id,
+      });
+    }
 
-      const [product] = await Product.create(
-        [
-          {
-            name: name.trim(),
-            ...(typeof tagline === "string" &&
-              tagline.trim() && { tagline: tagline.trim() }),
-            description: description.trim(),
-            category: categoryId,
-            gender: validatedGender,
-            fragranceNotes: productFragranceNotes,
-            longevity: longevity.trim(),
-            sillage: sillage.trim(),
-            concentration: concentration.trim(),
-            images: imageUrls,
-            isFeatured: featured,
-            isBestSeller: bestSeller,
-            isNewArrival: newArrival,
-            isPublished: published,
-          },
-        ],
-        { session }
-      );
+    const session = await mongoose.startSession();
 
-      productId = product._id;
-      createdVariants = await Variant.insertMany(
-        validatedVariants.map((variant) => ({
-          ...variant,
-          product: product._id,
-        })),
-        { session }
-      );
-    });
-  } finally {
-    await session.endSession();
+    try {
+      await session.withTransaction(async () => {
+        // MongoDB transactions do not support parallel operations on one
+        // session. Keep all session-bound reads and writes sequential.
+        const existedProduct = await Product.exists({
+          slug: generatedSlug,
+        }).session(session);
+
+        if (existedProduct) {
+          throw new ApiError(409, "Product already exists");
+        }
+
+        const category = await Category.findById(categoryId).session(session);
+
+        if (!category) {
+          throw new ApiError(404, "Category not found");
+        }
+
+        const [product] = await Product.create(
+          [
+            {
+              name: name.trim(),
+              ...(typeof tagline === "string" &&
+                tagline.trim() && { tagline: tagline.trim() }),
+              description: description.trim(),
+              category: categoryId,
+              gender: validatedGender,
+              fragranceNotes: productFragranceNotes,
+              longevity: longevity.trim(),
+              sillage: sillage.trim(),
+              concentration: concentration.trim(),
+              images: imageUrls,
+              isFeatured: featured,
+              isBestSeller: bestSeller,
+              isNewArrival: newArrival,
+              isPublished: published,
+            },
+          ],
+          { session }
+        );
+
+        productId = product._id;
+        createdVariants = await Variant.insertMany(
+          validatedVariants.map((variant) => ({
+            ...variant,
+            product: product._id,
+          })),
+          { session }
+        );
+      });
+
+      productPersisted = true;
+    } finally {
+      await session.endSession();
+    }
+  } catch (error) {
+    if (!productPersisted) {
+      await cleanupUploadedImages();
+    }
+
+    throw error;
   }
 
   if (!productId) {
@@ -720,19 +760,50 @@ const updateProduct = asyncHandler(async (req, res) => {
 const deleteProduct = asyncHandler(async (req, res) => {
   const { productId } = req.params;
 
-  const deletedProduct = await Product.findByIdAndDelete(productId);
-
-  if (!deletedProduct) {
-    throw new ApiError(404, "Product not found");
+  if (!mongoose.isValidObjectId(productId)) {
+    throw new ApiError(400, "Invalid product ID");
   }
 
-  for (const publicId of deletedProduct.images) {
-    deleteFromCloudinary(publicId.publicId);
+  const session = await mongoose.startSession();
+  let archivedProductId: mongoose.Types.ObjectId | undefined;
+
+  try {
+    await session.withTransaction(async () => {
+      const product = await Product.findById(productId).session(session);
+
+      if (!product) {
+        throw new ApiError(404, "Product not found");
+      }
+
+      // Catalogue records can be referenced by immutable historical sales,
+      // orders, production, and stock records. Archive instead of deleting
+      // the product or its images, and make every variant unavailable.
+      product.isPublished = false;
+      product.isFeatured = false;
+      product.isBestSeller = false;
+      product.isNewArrival = false;
+      await product.save({ session });
+
+      await Variant.updateMany(
+        { product: product._id },
+        { $set: { isAvailable: false } },
+        { session }
+      );
+
+      archivedProductId = product._id;
+    });
+  } finally {
+    await session.endSession();
   }
+
+  const archivedProduct = await Product.findById(archivedProductId).populate(
+    "category",
+    "name slug"
+  );
 
   return res
     .status(200)
-    .json(new ApiResponse(200, null, "Product deleted successfully"));
+    .json(new ApiResponse(200, archivedProduct, "Product archived successfully"));
 });
 
 const getProducts = asyncHandler(async (req, res) => {

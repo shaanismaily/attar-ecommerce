@@ -30,6 +30,9 @@ export interface IExpense {
     referenceNumber?: string;
     notes?: string;
     recordedBy: mongoose.Types.ObjectId;
+    isReversal: boolean;
+    reversalOf?: mongoose.Types.ObjectId;
+    correctionReason?: string;
     createdAt: Date;
     updatedAt: Date;
 }
@@ -78,12 +81,29 @@ const expenseSchema = new Schema<IExpense>(
             ref: "User",
             required: true,
         },
+        isReversal: {
+            type: Boolean,
+            default: false,
+            immutable: true,
+        },
+        reversalOf: {
+            type: Schema.Types.ObjectId,
+            ref: "Expense",
+            immutable: true,
+        },
+        correctionReason: {
+            type: String,
+            trim: true,
+            maxlength: 1_000,
+            immutable: true,
+        },
     },
     { timestamps: true }
 );
 
 expenseSchema.index({ expenseDate: -1 });
 expenseSchema.index({ category: 1, expenseDate: -1 });
+expenseSchema.index({ reversalOf: 1 }, { unique: true, sparse: true });
 
 export const Expense =
     mongoose.models.Expense ||
