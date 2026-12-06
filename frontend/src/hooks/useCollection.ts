@@ -1,8 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import axios from "axios";
-import { getAllCollections, type Collection } from "../api/collections";
+import {
+    getAllAdminCollections,
+    getAllCollections,
+    type Collection,
+} from "../api/collections";
 
-function useCollections() {
+function useCollections({ includeInactive = false }: { includeInactive?: boolean } = {}) {
     const [collections, setCollections] = useState<Collection[]>([]);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState<string | null>(null);
@@ -18,7 +22,9 @@ function useCollections() {
         setError(null);
 
         try {
-            const response = await getAllCollections({ signal });
+            const response = includeInactive
+                ? await getAllAdminCollections({ signal })
+                : await getAllCollections({ signal });
 
             if (requestId === latestRequestId.current) {
                 setCollections(response.data.data);
@@ -42,7 +48,7 @@ function useCollections() {
                 setLoading(false);
             }
         }
-    }, []);
+    }, [includeInactive]);
 
     useEffect(() => {
         const controller = new AbortController();

@@ -11,6 +11,107 @@ metrics, and a pending/manual online checkout lifecycle.
 No real business records, database reset command, environment file, Cloudinary
 asset, or secret was accessed during implementation.
 
+## Final release-audit result — 2026-12-06
+
+Automated release verification passed on `feature/shaan-v1-completion` using
+only process-local configuration, generated data, and disposable MongoDB
+replica sets. The test harness never imports `src/index.ts` or loads an
+environment file; it either connects directly to a generated replica-set URI
+or sets a generated test-only URI before importing the app. Cloudinary uploads
+and deletes are mocked in the inventory workflow.
+
+| Check | Result |
+| --- | --- |
+| `frontend npm run lint` | Passed |
+| `frontend npm run build` | Passed; Vite reports a non-blocking 817 kB raw / 212 kB gzip main-chunk advisory and dependency module-directive notices |
+| `backend npm run typecheck` | Passed |
+| `backend npm run build` | Passed |
+| `backend npm test` | Passed: 10 tests; 10 passed, 0 failed, 0 skipped, 0 cancelled |
+| `backend npm audit --omit=dev --audit-level=high` | Passed: 0 vulnerabilities after compatible dependency remediation |
+| `frontend npm audit --omit=dev --audit-level=high` | Passed: 0 vulnerabilities after compatible dependency remediation |
+| `git diff --check` | Passed |
+
+The isolated tests exercise product creation and the original shared-session
+transaction regression, mocked Cloudinary upload compensation, supplier/raw
+material/purchase/production/valuation flows, POS and receipt retrieval,
+online checkout/lifecycle/cancellation restock, supplier payments, expense
+reversals, P&L, duplicate requests, invalid input, authorization, rollback,
+and concurrent stock deductions.
+
+### Security and compatibility fixes verified
+
+- Storefront product queries now return published products only, escape search
+  input, limit search length, and omit internal variant valuation fields.
+- Public category views exclude inactive categories; the authenticated admin
+  category endpoint preserves management visibility.
+- Unexpected server errors now return a generic client-safe message. The
+  backend no longer serves the upload staging directory.
+- Refresh-token failures use a generic authentication response.
+- Mongoose 9 update calls use `returnDocument: "after"`, eliminating the
+  deprecated `new: true` option.
+- Compatible dependency updates remediate the audit's prior critical/high
+  findings; the final backend and frontend production dependency audits report
+  zero known vulnerabilities.
+- Frontend product mutation types match the backend `{ product, variants }`
+  response, and the expense UI supports immutable reversal records with
+  loading, error, and submit guards.
+
+## Local manual acceptance testing (isolated only)
+
+Do not point these commands at the business database, a production Cloudinary
+account, or production credentials. Use a separate local MongoDB replica set
+and a disposable database name such as `shaan_v1_manual`.
+
+1. Start a local MongoDB replica set. With Docker installed, use separate
+   PowerShell terminals:
+
+   ```powershell
+   docker run --rm --name shaan-v1-mongo -p 27017:27017 mongo:8.2 --replSet rs0 --bind_ip_all
+   ```
+
+   ```powershell
+   docker exec shaan-v1-mongo mongosh --quiet --eval 'rs.initiate()'
+   ```
+
+2. Start the backend from `backend`. Set all variables only in that terminal,
+   using locally generated test values for the placeholder secrets and a
+   non-production Cloudinary test account if image-upload paths will be tried.
+
+   ```powershell
+   $env:NODE_ENV = "development"
+   $env:PORT = "8000"
+   $env:MONGODB_URI = "mongodb://127.0.0.1:27017/shaan_v1_manual?replicaSet=rs0"
+   $env:ACCESS_TOKEN_SECRET = "<local-random-value>"
+   $env:ACCESS_TOKEN_EXPIRY = "1h"
+   $env:REFRESH_TOKEN_SECRET = "<different-local-random-value>"
+   $env:REFRESH_TOKEN_EXPIRY = "7d"
+   $env:CORS_ORIGIN = "http://127.0.0.1:5173"
+   $env:CLOUDINARY_CLOUD_NAME = "<test-account-only>"
+   $env:CLOUDINARY_API_KEY = "<test-account-only>"
+   $env:CLOUDINARY_API_SECRET = "<test-account-only>"
+   npm run dev
+   ```
+
+3. Start the frontend from `frontend` in another terminal:
+
+   ```powershell
+   $env:VITE_API_URL = "http://127.0.0.1:8000/api/v1"
+   npm run dev -- --host 127.0.0.1
+   ```
+
+4. Sign up a test user through the local UI, then make only that local user an
+   admin if administrative acceptance tests are needed:
+
+   ```powershell
+   mongosh "mongodb://127.0.0.1:27017/shaan_v1_manual?replicaSet=rs0" --eval 'db.users.updateOne({email:"audit-admin@example.test"}, {$set:{role:"admin"}})'
+   ```
+
+5. In the local UI, verify category/product creation, supplier/raw-material
+   creation, a partial-paid purchase, production, inventory valuation, a POS
+   sale and receipt, customer linkage, customer checkout/cancellation/restock,
+   supplier payment, expense reversal, and P&L. Repeat the layout check at a
+   mobile viewport before approving deployment.
+
 ## Configuration names
 
 Set values through deployment secrets; never commit them. The backend reads:

@@ -2,11 +2,7 @@ import client from "./client";
 import type { AxiosRequestConfig } from "axios";
 
 export type SortOption =
-  | "featured"
-  | "price-asc"
-  | "price-desc"
-  | "rating"
-  | "newest";
+  "featured" | "price-asc" | "price-desc" | "rating" | "newest";
 
 export type Gender = "men" | "women" | "unisex";
 
@@ -79,6 +75,12 @@ export type Product = {
   startingPrice?: number;
 };
 
+/** Product returned by catalogue mutations; variants are returned separately
+ * on creation and are not guaranteed to be populated on archive/update. */
+export type AdminProduct = Omit<Product, "variants"> & {
+  variants?: Variant[];
+};
+
 export type CreateProductData = {
   name: string;
   tagline?: string;
@@ -104,7 +106,9 @@ export type CreateProductData = {
   variants: CreateProductVariant[];
 };
 
-export type UpdateProductData = Partial<Omit<CreateProductData, "images" | "categoryId" | "variants">> & {
+export type UpdateProductData = Partial<
+  Omit<CreateProductData, "images" | "categoryId" | "variants">
+> & {
   category?: string;
 };
 
@@ -132,6 +136,11 @@ export type ProductDetailResponse = {
   relatedProducts: RelatedProduct[];
 };
 
+export type CreateProductResponse = {
+  product: AdminProduct;
+  variants: Variant[];
+};
+
 export type ApiResponse<T> = {
   statusCode: number;
   data: T;
@@ -141,7 +150,7 @@ export type ApiResponse<T> = {
 
 export const getProducts = (
   params?: Record<string, unknown>,
-  signal?: AbortSignal
+  signal?: AbortSignal,
 ) =>
   client.get<ApiResponse<ProductListResponse>>("/products", {
     params,
@@ -173,11 +182,14 @@ export const createProduct = (data: CreateProductData) => {
   formData.append("isPublished", String(data.isPublished));
   data.images.forEach((image) => formData.append("images", image));
 
-  return client.post<ApiResponse<Product>>("/admin/products", formData);
+  return client.post<ApiResponse<CreateProductResponse>>(
+    "/admin/products",
+    formData,
+  );
 };
 
 export const updateProduct = (productId: string, data: UpdateProductData) =>
-  client.patch<ApiResponse<Product>>(`/admin/products/${productId}`, data);
+  client.patch<ApiResponse<AdminProduct>>(`/admin/products/${productId}`, data);
 
 export const deleteProduct = (productId: string) =>
-  client.delete<ApiResponse<null>>(`/admin/products/${productId}`);
+  client.delete<ApiResponse<AdminProduct>>(`/admin/products/${productId}`);

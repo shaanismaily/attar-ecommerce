@@ -142,7 +142,7 @@ const updateRawMaterial = asyncHandler(
         const rawMaterial = await RawMaterial.findByIdAndUpdate(
             id,
             { $set: updates },
-            { new: true, runValidators: true }
+            { returnDocument: "after", runValidators: true }
         );
 
         if (!rawMaterial) {
@@ -170,7 +170,7 @@ const deactivateRawMaterial = asyncHandler(
         const rawMaterial = await RawMaterial.findByIdAndUpdate(
             id,
             { $set: { isActive: false } },
-            { new: true }
+            { returnDocument: "after" }
         );
 
         if (!rawMaterial) {

@@ -196,7 +196,7 @@ const logoutUser = asyncHandler(async (req, res) => {
         refreshToken: 1,
       },
     },
-    { new: true }
+    { returnDocument: "after" }
   );
 
   return res
@@ -246,9 +246,6 @@ const refreshAccessToken = asyncHandler(async (req, res) => {
       .cookie("refreshToken", refreshToken, options)
       .json(new ApiResponse(200, null, "Access token refreshed"));
   } catch (error: unknown) {
-    if (error instanceof Error) {
-      throw new ApiError(401, error.message);
-    }
     throw new ApiError(401, "Invalid refresh token");
   }
 });

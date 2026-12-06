@@ -20,6 +20,27 @@ const parseBoolean = (value: unknown): boolean | undefined => {
   return undefined;
 };
 
+const escapeRegularExpression = (value: string) =>
+  value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// Storefront APIs may expose availability and stock to support purchase UX, but
+// valuation is an internal accounting field and must stay admin-only.
+const publicVariantProjection = {
+  _id: "$$variant._id",
+  volume: "$$variant.volume",
+  price: "$$variant.price",
+  stock: "$$variant.stock",
+  isAvailable: "$$variant.isAvailable",
+};
+
+const publicVariantsExpression = {
+  $map: {
+    input: "$variants",
+    as: "variant",
+    in: publicVariantProjection,
+  },
+};
+
 type FragranceNoteSection = {
   description?: string;
   notes: string[];
@@ -833,12 +854,16 @@ const getProducts = asyncHandler(async (req, res) => {
   // Product-level filters
   // ------------------------------------------
 
-  const filter: Record<string, unknown> = {};
+  const filter: Record<string, unknown> = { isPublished: true };
 
   // Search
   if (typeof query === "string" && query.trim()) {
+    if (query.trim().length > 100) {
+      throw new ApiError(400, "Search query is too long");
+    }
+
     filter.name = {
-      $regex: query.trim(),
+      $regex: escapeRegularExpression(query.trim()),
       $options: "i",
     };
   }
@@ -1114,7 +1139,7 @@ const getProducts = asyncHandler(async (req, res) => {
           slug: 1,
         },
 
-        variants: 1,
+        variants: publicVariantsExpression,
         createdAt: 1,
         updatedAt: 1,
       },
@@ -1272,7 +1297,7 @@ const getProduct = asyncHandler(async (req, res) => {
         isNewArrival: 1,
         isPublished: 1,
 
-        variants: 1,
+        variants: publicVariantsExpression,
 
         createdAt: 1,
         updatedAt: 1,
@@ -1363,7 +1388,7 @@ const getProduct = asyncHandler(async (req, res) => {
         },
 
         startingPrice: 1,
-        variants: 1,
+        variants: publicVariantsExpression,
 
         isFeatured: 1,
         isBestSeller: 1,

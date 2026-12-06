@@ -384,7 +384,7 @@ const cancelOrderAndRestoreStock = async (
       const order = await Order.findOneAndUpdate(
         filter,
         { $set: { orderStatus: "cancelled" } },
-        { new: true, session }
+        { returnDocument: "after", session }
       );
 
       if (!order) {
@@ -566,7 +566,7 @@ const updateOrderStatus = asyncHandler(async (req: Request, res: Response) => {
   const updatedOrder = await Order.findOneAndUpdate(
     { _id: orderId, orderStatus: order.orderStatus },
     { $set: update },
-    { new: true }
+    { returnDocument: "after" }
   );
 
   if (!updatedOrder) {
@@ -622,7 +622,7 @@ const updateOrderPaymentStatus = asyncHandler(
     const updatedOrder = await Order.findOneAndUpdate(
       { _id: orderId, paymentStatus: order.paymentStatus },
       { $set: { paymentStatus: nextStatus } },
-      { new: true }
+      { returnDocument: "after" }
     );
 
     if (!updatedOrder) {

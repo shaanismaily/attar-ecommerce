@@ -32,7 +32,18 @@ export type Expense = {
   vendorName?: string;
   referenceNumber?: string;
   notes?: string;
-  recordedBy: string | { _id: string; name?: string; fullName?: string; email: string };
+  isReversal: boolean;
+  reversalOf?:
+    | string
+    | {
+        _id: string;
+        description: string;
+        amount: number;
+        expenseDate: string;
+      };
+  correctionReason?: string;
+  recordedBy:
+    string | { _id: string; name?: string; fullName?: string; email: string };
   createdAt: string;
   updatedAt: string;
 };
@@ -45,6 +56,12 @@ export type CreateExpensePayload = {
   expenseDate?: string;
   vendorName?: string;
   referenceNumber?: string;
+  notes?: string;
+};
+
+export type ReverseExpensePayload = {
+  reason: string;
+  reversalDate?: string;
   notes?: string;
 };
 
@@ -85,3 +102,9 @@ export const getExpenses = (params?: ExpenseQueryParams) =>
 
 export const getExpenseById = (expenseId: string) =>
   client.get<ApiResponse<Expense>>(`/expenses/${expenseId}`);
+
+export const reverseExpense = (
+  expenseId: string,
+  payload: ReverseExpensePayload,
+) =>
+  client.post<ApiResponse<Expense>>(`/expenses/${expenseId}/reversal`, payload);

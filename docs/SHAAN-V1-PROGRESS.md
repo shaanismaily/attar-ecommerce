@@ -1,6 +1,6 @@
 # SHAAN V1 implementation progress
 
-## Status: source implementation complete; isolated-service E2E verification pending
+## Status: automated release audit complete; manual acceptance and deployment approval pending
 
 ## Baseline recorded before source changes
 
@@ -59,30 +59,64 @@
   expense breakdowns, product performance, inventory valuation, and explicit
   incomplete-cost/delivered-unpaid warnings.
 
-## Final static verification
+## Final verification — 2026-12-06
 
 | Check | Result |
 | --- | --- |
 | `frontend npm run lint` | Passed |
-| `frontend npm run build` | Passed; Vite retains a non-blocking chunk-size advisory |
+| `frontend npm run build` | Passed; Vite retains a non-blocking 817 kB raw / 212 kB gzip main-chunk advisory and dependency module-directive notices |
 | `backend npm run typecheck` | Passed |
 | `backend npm run build` | Passed |
-| `backend npm test` | Passed: 5 inventory-valuation / landed-cost tests |
+| `backend npm test` | Passed: 10 tests; 10 passed, 0 failed, 0 skipped, 0 cancelled |
+| `backend npm audit --omit=dev --audit-level=high` | Passed: 0 vulnerabilities after compatible dependency remediation |
+| `frontend npm audit --omit=dev --audit-level=high` | Passed: 0 vulnerabilities after compatible dependency remediation |
 | `git diff --check` | Passed |
+
+The test command includes five existing inventory-valuation/landed-cost unit
+tests, four isolated commerce integration tests, and one isolated
+inventory/production integration test.
 
 ## Workflow verification status
 
 | Workflow | Status | Evidence / limitation |
 | --- | --- | --- |
-| Inventory and production | Implemented, not live-E2E verified | Transactional services, APIs, and UI compile; no isolated replica-set database was available. |
-| Offline POS | Safeguards preserved, not live-E2E verified | Requires isolated data with valued finished stock. |
-| Online order | Implemented, not live-E2E verified | Checkout/lifecycle compile; real payment gateway intentionally not configured. |
-| Finance | Implemented, not live-E2E verified | Payment/reversal/report paths compile; requires isolated database records. |
-| Failure cases | Unit coverage added; DB failure cases pending | Needs mocked Cloudinary and isolated MongoDB replica set. |
+| Inventory and production | Verified in an isolated replica set | Product → supplier/raw material → partial-paid purchase → production → movements and valuation; mock Cloudinary upload/compensation. |
+| Original transaction defect | Verified fixed | The real product route runs on an isolated replica set with a deterministic probe that fails if the prior shared-session parallel reads recur. |
+| Offline POS | Verified in an isolated replica set | Negotiated pricing, receipt-read data, customer linking, COGS, stock deduction, auth, oversell rollback, and concurrent sale protection. |
+| Online order | Verified in an isolated replica set | Server totals, duplicate-line aggregation, authorization, status/payment transitions, cancellation idempotence, and stock restoration. |
+| Finance | Verified in an isolated replica set | Supplier partial payments/dues, overpayment rejection, immutable expense reversal, duplicate reversal protection, and P&L. |
+| Failure cases | Verified in an isolated replica set | Invalid JSON, invalid order data, unauthorized/forbidden requests, duplicate product compensation, failed deductions, and concurrent deductions. |
 
-## Known external verification limits
+## Release-audit hardening completed
 
-No isolated MongoDB replica-set test environment or mocked Cloudinary test
-harness was present. Database-dependent transactions and external uploads were
-not pointed at real business systems and remain unverified until exercised
-against explicitly isolated configuration.
+- Public catalogue responses filter unpublished products, escape and bound
+  search input, and redact internal average-cost fields from variant payloads.
+- Public categories exclude inactive records; a protected admin endpoint keeps
+  full category management visibility.
+- The error handler redacts unexpected internal error messages, and the
+  backend no longer serves the upload staging directory.
+- Refresh-token failures no longer echo lower-level errors.
+- Deprecated Mongoose `new: true` update options were replaced with
+  `returnDocument: "after"`.
+- Compatible npm audit remediation updated dependency locks; final production
+  dependency audits for both applications report zero known vulnerabilities.
+- Product mutation response typings were aligned with the backend contract;
+  expense reversal UI now has a typed client, immutable-record guidance,
+  submit guards, and distinct list/action errors.
+
+## Remaining limitations and release gate
+
+- The automated tests use generated `MongoMemoryReplSet` instances and mocked
+  Cloudinary behavior; no production database, environment file, or external
+  account was read or changed.
+- Desktop browser smoke testing passed on a loopback-only Vite server with an
+  intentionally unreachable local API, confirming rendering and retryable
+  error state. A live mobile browser interaction could not be completed
+  because the browser host was unavailable and a shared Chrome session became
+  active; no login/autofill data was touched.
+- A real payment gateway and shipping-rate rules remain intentionally outside
+  V1. Checkout is limited to pending cash-on-delivery/manual-UPI processing.
+- Do not declare production readiness yet: complete the documented local or
+  staging manual acceptance flow, including a mobile viewport pass, verify
+  target MongoDB replica-set/index/backups, and approve deployment secrets and
+  CORS origins.

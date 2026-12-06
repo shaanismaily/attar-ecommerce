@@ -43,6 +43,10 @@ export const getAllCollections = (config?: AxiosRequestConfig) => {
     return client.get<ApiResponse<Collection[]>>("/categories", config);
 }
 
+export const getAllAdminCollections = (config?: AxiosRequestConfig) => {
+    return client.get<ApiResponse<Collection[]>>("/admin/categories", config);
+}
+
 export const getCollectionById = (categoryId: string) => {
     return client.get<ApiResponse<Collection>>(`/categories/${categoryId}`)
 }

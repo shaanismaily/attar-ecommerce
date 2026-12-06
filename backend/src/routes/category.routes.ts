@@ -6,6 +6,7 @@ import {
     createCategory,
     deleteCategory,
     getAllCategories,
+    getAllAdminCategories,
     getCategoryById,
     updateCategory,
     updateImage
@@ -18,6 +19,7 @@ router.get("/categories", getAllCategories);
 router.get("/categories/:categoryId", getCategoryById);
 
 // Only admins can modify categories
+router.get("/admin/categories", verifyJWT, verifyAdmin, getAllAdminCategories);
 router.post("/admin/categories", verifyJWT, verifyAdmin, upload.single("image"), createCategory);
 router.patch("/admin/categories/:categoryId", verifyJWT, verifyAdmin, updateCategory);
 router.patch("/admin/categories/:categoryId/image", verifyJWT, verifyAdmin, upload.single("image"), updateImage);

@@ -40,7 +40,6 @@ app.use(
 
 app.use(express.json({limit: "16kb"}))
 app.use(express.urlencoded({ extended: true, limit: "16kb" }))
-app.use(express.static("public"))
 app.use(cookieParser())
 app.use(async (_req, _res, next) => {
   try {
@@ -115,7 +114,9 @@ const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
     ? "Validation failed"
     : isDuplicateKeyError
       ? "A record with this value already exists"
-      : err.message || "Internal server error";
+      : err instanceof ApiError
+        ? err.message
+        : "Internal server error";
 
   res.status(statusCode).json({
     success: false,

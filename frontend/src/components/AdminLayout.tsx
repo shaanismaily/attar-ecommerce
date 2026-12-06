@@ -20,7 +20,6 @@ import {
   Wallet,
   CreditCard,
   ChartNoAxesCombined,
-  Lock,
 } from "lucide-react";
 
 import { logout as logoutRequest } from "../api/auth";
@@ -193,22 +192,7 @@ function AdminLayout() {
               </p>
 
               <div className="space-y-1">
-                {group.items.map(({ to, label, icon: Icon, end, disabled }) => {
-                  if (disabled) {
-                    return (
-                      <div
-                        key={to}
-                        title="Coming soon"
-                        aria-disabled="true"
-                        className="flex cursor-not-allowed items-center gap-3 px-3 py-3 text-sm text-white/35"
-                      >
-                        <Icon size={18} strokeWidth={1.75} />
-                        <span className="flex-1">{label}</span>
-                        <Lock size={13} />
-                      </div>
-                    );
-                  }
-
+                {group.items.map(({ to, label, icon: Icon, end }) => {
                   return (
                     <NavLink
                       key={to}

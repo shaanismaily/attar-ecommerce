@@ -116,7 +116,7 @@ const updateSupplier = asyncHandler(
         const supplier = await Supplier.findByIdAndUpdate(
             id,
             { $set: updates },
-            { new: true, runValidators: true }
+            { returnDocument: "after", runValidators: true }
         );
 
         if (!supplier) {
@@ -144,7 +144,7 @@ const deactivateSupplier = asyncHandler(
         const supplier = await Supplier.findByIdAndUpdate(
             id,
             { $set: { isActive: false } },
-            { new: true }
+            { returnDocument: "after" }
         );
 
         if (!supplier) {

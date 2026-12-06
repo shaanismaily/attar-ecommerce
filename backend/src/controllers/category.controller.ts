@@ -46,8 +46,9 @@ const createCategory = asyncHandler( async(req, res) => {
     )
 })
 
-const getAllCategories = asyncHandler(async (_, res) => {
-    const categories = await Category.aggregate([
+const findCategories = (includeInactive: boolean) =>
+    Category.aggregate([
+        ...(includeInactive ? [] : [{ $match: { isActive: true } }]),
         {
             $lookup: {
                 from: "products",
@@ -68,13 +69,27 @@ const getAllCategories = asyncHandler(async (_, res) => {
         { $sort: { createdAt: -1 } }
     ]);
 
+const getAllCategories = asyncHandler(async (_, res) => {
+    const categories = await findCategories(false);
+
     return res.status(200).json(
-        new ApiResponse(200, categories, "All categories fetched successfully")
+        new ApiResponse(200, categories, "Active categories fetched successfully")
     )
 });
 
+const getAllAdminCategories = asyncHandler(async (_, res) => {
+    const categories = await findCategories(true);
+
+    return res.status(200).json(
+        new ApiResponse(200, categories, "All categories fetched successfully")
+    );
+});
+
 const getCategoryById = asyncHandler(async (req, res) => {
-    const category = await Category.findById(req.params.categoryId);
+    const category = await Category.findOne({
+        _id: req.params.categoryId,
+        isActive: true,
+    });
 
     if (!category) throw new ApiError(404, "Category not found");
 
@@ -189,6 +204,7 @@ const deleteCategory = asyncHandler(async (req, res) => {
 export {
     createCategory,
     getAllCategories,
+    getAllAdminCategories,
     getCategoryById,
     updateCategory,
     updateImage,

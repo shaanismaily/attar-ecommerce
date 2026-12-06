@@ -4,7 +4,7 @@ import { createCategory, deleteCategory, updateCategory } from "../../api/collec
 import useCollections from "../../hooks/useCollection";
 
 function Categories() {
-  const { collections, loading, error, refetch } = useCollections();
+  const { collections, loading, error, refetch } = useCollections({ includeInactive: true });
   const [open, setOpen] = useState(false);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
