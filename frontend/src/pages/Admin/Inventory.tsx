@@ -79,13 +79,26 @@ const rawAdjustmentReasons: Array<Exclude<VariantAdjustmentReason, "CUSTOMER_RET
   "OPENING_INVENTORY",
   "STOCKTAKE_CORRECTION",
   "DAMAGE",
+  "WASTAGE",
+  "THEFT",
+  "OTHER_LOSS",
   "OTHER",
+];
+
+const inventoryLossReasons: VariantAdjustmentReason[] = [
+  "DAMAGE",
+  "WASTAGE",
+  "THEFT",
+  "OTHER_LOSS",
 ];
 
 const adjustmentLabels: Record<VariantAdjustmentReason, string> = {
   OPENING_INVENTORY: "Opening inventory",
   STOCKTAKE_CORRECTION: "Stocktake correction",
   DAMAGE: "Damage / write-off",
+  WASTAGE: "Material wastage",
+  THEFT: "Theft / shrinkage",
+  OTHER_LOSS: "Other classified loss",
   CUSTOMER_RETURN: "Customer return",
   OTHER: "Other documented reason",
 };
@@ -214,6 +227,10 @@ function Inventory() {
     }
     if (reason === "OPENING_INVENTORY" && (direction !== "IN" || target.currentStock !== 0)) {
       setError("Opening inventory is only valid for a zero-stock item and must increase stock.");
+      return;
+    }
+    if (inventoryLossReasons.includes(reason) && direction !== "OUT") {
+      setError("Damage, wastage, theft and other classified losses must decrease stock.");
       return;
     }
 

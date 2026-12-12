@@ -6,6 +6,12 @@ import { RawMaterial } from "../models/rawMaterial.model.js";
 import { RawMaterialMovement } from "../models/rawMaterialMovement.model.js";
 import { ApiError } from "../utils/ApiError.js";
 import { calculateWeightedAverageUnitCost } from "../utils/inventoryValuation.js";
+import {
+    calculateInventoryLossSnapshot,
+    inventoryLossReasons,
+    isClassifiedInventoryLoss,
+    isInventoryLossReason,
+} from "../utils/inventoryLoss.js";
 
 type StockReferenceType =
     | "PURCHASE"
@@ -39,21 +45,22 @@ interface StockResult {
     variantId: Types.ObjectId;
     stockBefore: number;
     stockAfter: number;
+    lossValue?: number;
 }
 
 const variantAdjustmentReasons = [
     "OPENING_INVENTORY",
     "STOCKTAKE_CORRECTION",
-    "DAMAGE",
     "CUSTOMER_RETURN",
     "OTHER",
+    ...inventoryLossReasons,
 ] as const;
 
 const rawMaterialAdjustmentReasons = [
     "OPENING_INVENTORY",
     "STOCKTAKE_CORRECTION",
-    "DAMAGE",
     "OTHER",
+    ...inventoryLossReasons,
 ] as const;
 
 type VariantAdjustmentReason = typeof variantAdjustmentReasons[number];
@@ -327,6 +334,10 @@ const recordVariantAdjustment = async (
         throw new ApiError(400, "Opening inventory must increase stock");
     }
 
+    if (isInventoryLossReason(reason) && direction !== "OUT") {
+        throw new ApiError(400, "Inventory loss adjustments must decrease stock");
+    }
+
     return runInTransaction(existingSession, async (session) => {
         const variant = await Variant.findById(variantId).session(session);
 
@@ -351,6 +362,17 @@ const recordVariantAdjustment = async (
         }
 
         const currentAverageCost = variant.averageCostPerUnit ?? 0;
+        const isInventoryLoss = isClassifiedInventoryLoss(reason, direction);
+
+        if (
+            isInventoryLoss &&
+            (!Number.isFinite(currentAverageCost) || currentAverageCost <= 0)
+        ) {
+            throw new ApiError(
+                409,
+                "A valid weighted-average cost is required before recording an inventory loss"
+            );
+        }
 
         if (
             direction === "IN" &&
@@ -362,6 +384,10 @@ const recordVariantAdjustment = async (
                 "Existing stock has no valid cost valuation. Correct it before adding inventory."
             );
         }
+
+        const lossSnapshot = isInventoryLoss
+            ? calculateInventoryLossSnapshot(currentAverageCost, quantity)
+            : undefined;
 
         const appliedUnitCost =
             direction === "IN" ? roundCost(unitCost as number) : undefined;
@@ -402,7 +428,6 @@ const recordVariantAdjustment = async (
                 : Number.isFinite(currentAverageCost) && currentAverageCost > 0
                     ? roundCost(currentAverageCost)
                     : undefined;
-
         await StockMovement.create(
             [
                 {
@@ -423,6 +448,8 @@ const recordVariantAdjustment = async (
                         valuationForMovement === undefined
                             ? undefined
                             : roundCost(valuationForMovement * quantity),
+                    lossUnitCost: lossSnapshot?.unitCost,
+                    lossValue: lossSnapshot?.lossValue,
                     adjustmentReason: reason,
                 },
             ],
@@ -433,6 +460,7 @@ const recordVariantAdjustment = async (
             variantId: variant._id,
             stockBefore,
             stockAfter,
+            lossValue: lossSnapshot?.lossValue,
         };
     });
 };
@@ -483,6 +511,10 @@ const recordRawMaterialAdjustment = async (
         throw new ApiError(400, "Opening inventory must increase stock");
     }
 
+    if (isInventoryLossReason(reason) && direction !== "OUT") {
+        throw new ApiError(400, "Inventory loss adjustments must decrease stock");
+    }
+
     return runInTransaction(existingSession, async (session) => {
         const rawMaterial = await RawMaterial.findById(rawMaterialId).session(
             session
@@ -512,6 +544,17 @@ const recordRawMaterialAdjustment = async (
         }
 
         const currentAverageCost = rawMaterial.averageCostPerGram ?? 0;
+        const isInventoryLoss = isClassifiedInventoryLoss(reason, direction);
+
+        if (
+            isInventoryLoss &&
+            (!Number.isFinite(currentAverageCost) || currentAverageCost <= 0)
+        ) {
+            throw new ApiError(
+                409,
+                "A valid weighted-average cost is required before recording an inventory loss"
+            );
+        }
 
         if (
             direction === "IN" &&
@@ -523,6 +566,10 @@ const recordRawMaterialAdjustment = async (
                 "Existing raw-material stock has no valid cost valuation. Correct it before adding inventory."
             );
         }
+
+        const lossSnapshot = isInventoryLoss
+            ? calculateInventoryLossSnapshot(currentAverageCost, roundStock(quantityGrams))
+            : undefined;
 
         const appliedUnitCost =
             direction === "IN" ? roundCost(unitCostPerGram as number) : undefined;
@@ -557,7 +604,6 @@ const recordRawMaterialAdjustment = async (
                 : Number.isFinite(currentAverageCost) && currentAverageCost > 0
                     ? roundCost(currentAverageCost)
                     : undefined;
-
         await RawMaterialMovement.create(
             [
                 {
@@ -577,6 +623,8 @@ const recordRawMaterialAdjustment = async (
                         valuationForMovement === undefined
                             ? undefined
                             : roundCost(valuationForMovement * quantityGrams),
+                    lossUnitCostPerGram: lossSnapshot?.unitCost,
+                    lossValue: lossSnapshot?.lossValue,
                     adjustmentReason: reason,
                 },
             ],
@@ -587,6 +635,7 @@ const recordRawMaterialAdjustment = async (
             rawMaterialId: rawMaterial._id,
             stockBefore,
             stockAfter,
+            lossValue: lossSnapshot?.lossValue,
         };
     });
 };

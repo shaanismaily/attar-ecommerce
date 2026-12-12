@@ -7,6 +7,7 @@ import {
   Coins,
   HandCoins,
   RefreshCw,
+  TrendingDown,
   TrendingUp,
 } from "lucide-react";
 import {
@@ -149,6 +150,27 @@ function Reports() {
           <article className="rounded-xl border border-[#e5e1d7] bg-white p-5"><p className="flex items-center gap-2 text-sm text-[#77746b]"><HandCoins size={17} /> Net profit</p><p className={`mt-3 text-2xl font-semibold ${report.totals.netProfit === null ? "text-amber-700" : "text-[#0F5132]"}`}>{formatCurrency(report.totals.netProfit)}</p><p className="mt-1 text-xs text-[#77746b]">After {formatCurrency(report.totals.operatingExpenses)} expenses</p></article>
         </section>
 
+        <section className="rounded-xl border border-[#e5e1d7] bg-white p-5 sm:p-6">
+          <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+            <div>
+              <p className="flex items-center gap-2 text-sm text-[#77746b]">
+                <TrendingDown size={17} /> Inventory losses
+              </p>
+              <p className={`mt-2 text-2xl font-semibold ${report.totals.inventoryLosses === null ? "text-amber-700" : "text-[#b45309]"}`}>
+                {formatCurrency(report.totals.inventoryLosses)}
+              </p>
+              <p className="mt-1 text-xs text-[#77746b]">
+                Damage, wastage, theft and other explicitly classified outgoing losses.
+              </p>
+            </div>
+            <p className="text-sm text-[#77746b]">
+              {report.dataQuality.recordCounts.inventoryLosses} adjustment{report.dataQuality.recordCounts.inventoryLosses === 1 ? "" : "s"} in this period
+            </p>
+          </div>
+        </section>
+
+        {report.dataQuality.incompleteInventoryLossSnapshots.impact && <section className="rounded-xl border border-amber-200 bg-amber-50 p-5 sm:p-6"><div className="flex gap-3"><AlertTriangle className="mt-0.5 shrink-0 text-amber-700" size={21} /><div><h2 className="font-display text-xl text-amber-900">Inventory-loss data requires attention</h2><p className="mt-2 text-sm text-amber-900">{report.dataQuality.incompleteInventoryLossSnapshots.impact}</p></div></div></section>}
+
         {hasDataQualityIssue && <section className="rounded-xl border border-amber-200 bg-amber-50 p-5 sm:p-6"><div className="flex gap-3"><AlertTriangle className="mt-0.5 shrink-0 text-amber-700" size={21} /><div><h2 className="font-display text-xl text-amber-900">Data-quality warnings</h2>{report.dataQuality.incompleteCostSnapshots.impact && <p className="mt-2 text-sm text-amber-900">{report.dataQuality.incompleteCostSnapshots.impact}</p>}{report.dataQuality.excludedDeliveredButUnpaidOnlineOrders > 0 && <p className="mt-2 text-sm text-amber-900">{report.dataQuality.excludedDeliveredButUnpaidOnlineOrders} delivered online order(s) without a confirmed payment were excluded from revenue.</p>}{report.dataQuality.excludedRefundedOnlineOrders > 0 && <p className="mt-2 text-sm text-amber-900">{report.dataQuality.excludedRefundedOnlineOrders} delivered refunded online order(s) were excluded from revenue.</p>}{report.dataQuality.unattributableHistoricalOnlineDeliveries.count > 0 && <p className="mt-2 text-sm text-amber-900">{report.dataQuality.unattributableHistoricalOnlineDeliveries.count} delivered online order(s) have no delivered-at timestamp and cannot be assigned to this period.</p>}</div></div></section>}
 
         <section className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
@@ -164,6 +186,10 @@ function Reports() {
           <article className="rounded-xl border border-[#e5e1d7] bg-white p-5 sm:p-7">
             <div className="flex items-center gap-2"><HandCoins size={21} className="text-[#0F5132]" /><h2 className="font-display text-xl text-[#0b3522]">Expense categories</h2></div>
             {!expenseBreakdown || expenseBreakdown.categories.length === 0 ? <p className="mt-5 text-sm text-[#77746b]">No operating expenses are recorded for this period.</p> : <ul className="mt-5 divide-y divide-[#eeeae1]">{expenseBreakdown.categories.map((item) => <li key={item.category} className="flex items-center justify-between gap-4 py-3 text-sm"><span className="text-[#555248]">{item.category.toLowerCase().split("_").map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(" ")} <span className="text-xs text-[#99958b]">({item.count})</span></span><strong className="text-[#0b3522]">{formatCurrency(item.amount)}</strong></li>)}</ul>}
+          </article>
+          <article className="rounded-xl border border-[#e5e1d7] bg-white p-5 sm:p-7">
+            <div className="flex items-center gap-2"><TrendingDown size={21} className="text-[#b45309]" /><h2 className="font-display text-xl text-[#0b3522]">Inventory loss breakdown</h2></div>
+            {!expenseBreakdown || expenseBreakdown.inventoryLosses.count === 0 ? <p className="mt-5 text-sm text-[#77746b]">No classified inventory losses are recorded for this period.</p> : <><p className="mt-5 text-sm text-[#77746b]">Shown separately from operating expenses to avoid double-counting.</p><ul className="mt-3 divide-y divide-[#eeeae1]">{expenseBreakdown.inventoryLosses.categories.map((item) => <li key={item.reason} className="flex items-center justify-between gap-4 py-3 text-sm"><span className="text-[#555248]">{item.reason.toLowerCase().split("_").map((part) => part.charAt(0).toUpperCase() + part.slice(1)).join(" ")} <span className="text-xs text-[#99958b]">({item.count})</span></span><strong className="text-[#b45309]">{formatCurrency(item.amount)}</strong></li>)}</ul><div className="mt-4 flex items-center justify-between border-t border-[#eeeae1] pt-4 text-sm"><span className="font-medium text-[#0b3522]">Total inventory losses</span><strong className="text-[#b45309]">{formatCurrency(expenseBreakdown.inventoryLosses.totalAmount)}</strong></div>{expenseBreakdown.inventoryLosses.dataQuality.impact && <p className="mt-4 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-800">{expenseBreakdown.inventoryLosses.dataQuality.impact}</p>}</>}
           </article>
         </section>
 

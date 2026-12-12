@@ -175,3 +175,45 @@ than treated as zero cost.
 - Recommended next steps: CI, replica-set integration tests, Cloudinary test
   doubles, backups/restore drills, role granularity, audit exports, configured
   shipping rules, and an approved payment-gateway integration.
+
+## Inventory-loss recognition update — 2026-12-12
+
+Classified outgoing inventory losses now have an auditable financial path. The
+only loss reasons are `DAMAGE`, `WASTAGE`, `THEFT`, and `OTHER_LOSS`; generic
+`OTHER` adjustments, stocktakes, production consumption, sales, order changes,
+returns, and opening inventory are not recognized as P&L losses.
+
+- Each new classified loss captures immutable pre-adjustment weighted-average
+  unit-cost and total-loss-value snapshots in the same transaction as the
+  inventory deduction. A loss without a valid cost valuation is rejected.
+- P&L now reports `inventoryLosses` separately from operating expenses and
+  calculates net profit as gross profit less operating expenses and inventory
+  losses. The expense-breakdown API/UI keeps both amounts separate to avoid
+  double-counting.
+- The dashboard and Reports page display inventory losses, their period count,
+  and data-quality warnings.
+- Historical classified losses with legacy immutable `unitCost`/`totalCost`
+  snapshots remain reportable. Missing historical snapshots are never valued
+  from current inventory costs: inventory losses and net profit are marked
+  unavailable for that period and a warning identifies the affected records.
+
+### Manual acceptance check
+
+In an isolated local replica-set database only, create a finished variant with
+an average unit cost of ₹15 and a raw material with a cost of ₹5/g. In Admin →
+Inventory, record an outgoing `DAMAGE` adjustment of one bottle and an outgoing
+`WASTAGE` adjustment of 2.8 g. The current inventory valuation should fall by
+₹29. The selected-period P&L should show ₹29 Inventory losses, unchanged sales
+revenue/COGS/gross profit, and net profit lower by ₹29. Confirm the separate
+Inventory loss breakdown is not included in Operating expenses.
+
+### Verification
+
+| Check | Result |
+| --- | --- |
+| `backend npm run typecheck` | Passed |
+| `backend npm test` | Passed: 17 tests; 17 passed, 0 failed, 0 skipped, 0 cancelled |
+| `backend npm run build` | Passed |
+| `frontend npm test` | Passed: 4 tests; 4 passed, 0 failed |
+| `frontend npm run lint` | Passed |
+| `frontend npm run build` | Passed; non-blocking Vite chunk-size and dependency module-directive advisories remain |

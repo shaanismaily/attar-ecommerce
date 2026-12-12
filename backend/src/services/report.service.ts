@@ -1,11 +1,14 @@
-import { Types } from "mongoose";
+import { Types, type PipelineStage } from "mongoose";
 
 import { Expense } from "../models/expense.model.js";
 import { Order } from "../models/order.model.js";
 import { Sale } from "../models/sale.model.js";
 import { Variant } from "../models/variant.model.js";
 import { RawMaterial } from "../models/rawMaterial.model.js";
+import { RawMaterialMovement } from "../models/rawMaterialMovement.model.js";
+import StockMovement from "../models/stockMovement.model.js";
 import { ApiError } from "../utils/ApiError.js";
+import { inventoryLossReasons } from "../utils/inventoryLoss.js";
 
 type ReportPeriod = "daily" | "monthly" | "custom";
 
@@ -47,6 +50,49 @@ interface SummaryFacet {
 interface ExpenseSummary {
   totalPaise: number;
   documentCount: number;
+}
+
+interface InventoryLossAggregateSummary {
+  documentCount: number;
+  valuedDocumentCount: number;
+  incompleteSnapshotCount: number;
+  totalPaise: number;
+}
+
+interface InventoryLossReasonAggregate {
+  _id: string;
+  documentCount: number;
+  valuedDocumentCount: number;
+  incompleteSnapshotCount: number;
+  totalPaise: number;
+}
+
+interface InventoryLossFacet {
+  summary: InventoryLossAggregateSummary[];
+  incompleteSnapshotSamples: Array<{ _id: Types.ObjectId }>;
+  reasons: InventoryLossReasonAggregate[];
+}
+
+interface InventoryLossSummary {
+  documentCount: number;
+  valuedDocumentCount: number;
+  incompleteSnapshotCount: number;
+  totalPaise: number;
+  sampleIds: string[];
+  reasons: Array<{
+    reason: string;
+    documentCount: number;
+    valuedDocumentCount: number;
+    incompleteSnapshotCount: number;
+    totalPaise: number;
+  }>;
+}
+
+interface InventoryLossFields {
+  lossUnitCost: string;
+  lossValue: string;
+  legacyUnitCost: string;
+  legacyValue: string;
 }
 
 const MONGO_NUMERIC_TYPES = ["double", "int", "long", "decimal"];
@@ -313,6 +359,177 @@ const getSummary = (result: SummaryFacet | undefined) =>
 const getSampleIds = (result: SummaryFacet | undefined) =>
   (result?.incompleteCostSamples ?? []).map((document) => document._id.toString());
 
+const isPositiveNumericField = (field: string) => ({
+  $and: [
+    { $in: [{ $type: field }, MONGO_NUMERIC_TYPES] },
+    { $gt: [field, 0] },
+  ],
+});
+
+const buildInventoryLossPipeline = (
+  range: ReportRange,
+  fields: InventoryLossFields
+): PipelineStage[] => {
+  const explicitSnapshot = {
+    $and: [
+      isPositiveNumericField(`$${fields.lossUnitCost}`),
+      isPositiveNumericField(`$${fields.lossValue}`),
+    ],
+  };
+  const legacySnapshot = {
+    $and: [
+      isPositiveNumericField(`$${fields.legacyUnitCost}`),
+      isPositiveNumericField(`$${fields.legacyValue}`),
+    ],
+  };
+  const hasSnapshot = { $or: [explicitSnapshot, legacySnapshot] };
+  const lossValue = {
+    $cond: [
+      explicitSnapshot,
+      `$${fields.lossValue}`,
+      `$${fields.legacyValue}`,
+    ],
+  };
+  const lossPaise = {
+    $round: [{ $multiply: [lossValue, 100] }, 0],
+  };
+
+  return [
+    {
+      $match: {
+        direction: "OUT",
+        adjustmentReason: { $in: [...inventoryLossReasons] },
+        createdAt: { $gte: range.startAt, $lt: range.endAtExclusive },
+      },
+    },
+    {
+      $facet: {
+        summary: [
+          {
+            $group: {
+              _id: null,
+              documentCount: { $sum: 1 },
+              valuedDocumentCount: { $sum: { $cond: [hasSnapshot, 1, 0] } },
+              incompleteSnapshotCount: {
+                $sum: { $cond: [hasSnapshot, 0, 1] },
+              },
+              totalPaise: {
+                $sum: { $cond: [hasSnapshot, lossPaise, 0] },
+              },
+            },
+          },
+        ],
+        incompleteSnapshotSamples: [
+          { $match: { $expr: { $not: [hasSnapshot] } } },
+          { $project: { _id: 1 } },
+          { $limit: SAMPLE_LIMIT },
+        ],
+        reasons: [
+          {
+            $group: {
+              _id: "$adjustmentReason",
+              documentCount: { $sum: 1 },
+              valuedDocumentCount: { $sum: { $cond: [hasSnapshot, 1, 0] } },
+              incompleteSnapshotCount: {
+                $sum: { $cond: [hasSnapshot, 0, 1] },
+              },
+              totalPaise: {
+                $sum: { $cond: [hasSnapshot, lossPaise, 0] },
+              },
+            },
+          },
+          { $sort: { _id: 1 } },
+        ],
+      },
+    },
+  ] as unknown as PipelineStage[];
+};
+
+const emptyInventoryLossAggregate: InventoryLossAggregateSummary = {
+  documentCount: 0,
+  valuedDocumentCount: 0,
+  incompleteSnapshotCount: 0,
+  totalPaise: 0,
+};
+
+const getInventoryLossSummary = async (
+  range: ReportRange
+): Promise<InventoryLossSummary> => {
+  const [finishedResults, rawMaterialResults] = await Promise.all([
+    StockMovement.aggregate<InventoryLossFacet>(
+      buildInventoryLossPipeline(range, {
+        lossUnitCost: "lossUnitCost",
+        lossValue: "lossValue",
+        legacyUnitCost: "unitCost",
+        legacyValue: "totalCost",
+      })
+    ),
+    RawMaterialMovement.aggregate<InventoryLossFacet>(
+      buildInventoryLossPipeline(range, {
+        lossUnitCost: "lossUnitCostPerGram",
+        lossValue: "lossValue",
+        legacyUnitCost: "unitCostPerGram",
+        legacyValue: "totalCost",
+      })
+    ),
+  ]);
+  const facets = [finishedResults[0], rawMaterialResults[0]].filter(
+    (facet): facet is InventoryLossFacet => Boolean(facet)
+  );
+  const summary = facets.reduce<InventoryLossAggregateSummary>(
+    (total, facet) => {
+      const current = facet.summary[0] ?? emptyInventoryLossAggregate;
+
+      return {
+        documentCount: total.documentCount + current.documentCount,
+        valuedDocumentCount: total.valuedDocumentCount + current.valuedDocumentCount,
+        incompleteSnapshotCount:
+          total.incompleteSnapshotCount + current.incompleteSnapshotCount,
+        totalPaise: total.totalPaise + current.totalPaise,
+      };
+    },
+    emptyInventoryLossAggregate
+  );
+  const reasons = new Map<string, InventoryLossReasonAggregate>();
+
+  for (const facet of facets) {
+    for (const row of facet.reasons) {
+      const current = reasons.get(row._id);
+      reasons.set(
+        row._id,
+        current
+          ? {
+              ...current,
+              documentCount: current.documentCount + row.documentCount,
+              valuedDocumentCount: current.valuedDocumentCount + row.valuedDocumentCount,
+              incompleteSnapshotCount:
+                current.incompleteSnapshotCount + row.incompleteSnapshotCount,
+              totalPaise: current.totalPaise + row.totalPaise,
+            }
+          : row
+      );
+    }
+  }
+
+  return {
+    ...summary,
+    sampleIds: [...new Set(
+      facets.flatMap((facet) =>
+        facet.incompleteSnapshotSamples.map((movement) => movement._id.toString())
+      )
+    )].slice(0, SAMPLE_LIMIT),
+    reasons: [...reasons.values()]
+      .sort((left, right) => left._id.localeCompare(right._id))
+      .map((row) => ({
+        reason: row._id,
+        documentCount: row.documentCount,
+        valuedDocumentCount: row.valuedDocumentCount,
+        incompleteSnapshotCount: row.incompleteSnapshotCount,
+        totalPaise: row.totalPaise,
+      })),
+  };
+};
+
 export const getProfitAndLossReport = async (
   input: ProfitAndLossReportInput
 ) => {
@@ -326,6 +543,7 @@ export const getProfitAndLossReport = async (
     posResult,
     onlineResult,
     expenseResult,
+    inventoryLossSummary,
     refundedOnlineOrders,
     unpaidDeliveredOnlineOrders,
     unattributableOrderCount,
@@ -364,6 +582,7 @@ export const getProfitAndLossReport = async (
           },
         },
       ]),
+      getInventoryLossSummary(range),
       Order.countDocuments({
         orderStatus: "delivered",
         paymentStatus: "refunded",
@@ -397,6 +616,10 @@ export const getProfitAndLossReport = async (
   const onlineRevenue = fromPaise(Math.round(onlineSummary.revenuePaise));
   const totalRevenue = fromPaise(toPaise(posRevenue + onlineRevenue));
   const operatingExpenses = fromPaise(Math.round(expenses.totalPaise));
+  const inventoryLosses =
+    inventoryLossSummary.incompleteSnapshotCount === 0
+      ? fromPaise(Math.round(inventoryLossSummary.totalPaise))
+      : null;
 
   const posCogs =
     posSummary.incompleteCostDocumentCount === 0
@@ -413,8 +636,8 @@ export const getProfitAndLossReport = async (
   const grossProfit =
     totalCogs !== null ? fromPaise(toPaise(totalRevenue - totalCogs)) : null;
   const netProfit =
-    grossProfit !== null
-      ? fromPaise(toPaise(grossProfit - operatingExpenses))
+    grossProfit !== null && inventoryLosses !== null
+      ? fromPaise(toPaise(grossProfit - operatingExpenses - inventoryLosses))
       : null;
 
   return {
@@ -427,6 +650,8 @@ export const getProfitAndLossReport = async (
         "COGS uses sale and order cost snapshots captured at the time of sale; it is never recalculated from current inventory costs.",
       expenseBasis:
         "Operating expenses use expenseDate. Inventory purchases and production packaging already included in COGS are not added separately.",
+      inventoryLossBasis:
+        "Only explicitly classified outgoing damage, wastage, theft, and other-loss adjustments are recognized. Their immutable adjustment-time cost snapshots are reported separately from operating expenses.",
     },
     period: {
       type: range.period,
@@ -445,6 +670,7 @@ export const getProfitAndLossReport = async (
       totalCogs,
       grossProfit,
       operatingExpenses,
+      inventoryLosses,
       netProfit,
     },
     dataQuality: {
@@ -463,6 +689,14 @@ export const getProfitAndLossReport = async (
             ? "COGS, grossProfit, and netProfit are null because one or more included records have no total-cost snapshot."
             : null,
       },
+      incompleteInventoryLossSnapshots: {
+        count: inventoryLossSummary.incompleteSnapshotCount,
+        sampleIds: inventoryLossSummary.sampleIds,
+        impact:
+          inventoryLossSummary.incompleteSnapshotCount > 0
+            ? "Inventory losses and netProfit are null because one or more classified historical loss movements have no immutable cost snapshot. Current inventory costs are not used to fill those gaps."
+            : null,
+      },
       excludedRefundedOnlineOrders: refundedOnlineOrders,
       excludedDeliveredButUnpaidOnlineOrders: unpaidDeliveredOnlineOrders,
       unattributableHistoricalOnlineDeliveries: {
@@ -475,6 +709,7 @@ export const getProfitAndLossReport = async (
         posSales: posSummary.documentCount,
         onlineOrders: onlineSummary.documentCount,
         expenses: expenses.documentCount,
+        inventoryLosses: inventoryLossSummary.documentCount,
       },
     },
   };
@@ -559,11 +794,12 @@ export const getExpenseBreakdownReport = async (
   input: ProfitAndLossReportInput
 ) => {
   const range = buildReportRange(input);
-  const rows = await Expense.aggregate<{
+  const [rows, inventoryLossSummary] = await Promise.all([
+    Expense.aggregate<{
     _id: string;
     amount: number;
     count: number;
-  }>([
+    }>([
     {
       $match: {
         expenseDate: { $gte: range.startAt, $lt: range.endAtExclusive },
@@ -585,6 +821,8 @@ export const getExpenseBreakdownReport = async (
       },
     },
     { $sort: { amount: -1, _id: 1 } },
+    ]),
+    getInventoryLossSummary(range),
   ]);
 
   const totalAmount = rows.reduce((sum, row) => sum + row.amount, 0);
@@ -597,8 +835,31 @@ export const getExpenseBreakdownReport = async (
       count: row.count,
     })),
     totalAmount: roundMoney(totalAmount),
+    inventoryLosses: {
+      totalAmount:
+        inventoryLossSummary.incompleteSnapshotCount === 0
+          ? fromPaise(Math.round(inventoryLossSummary.totalPaise))
+          : null,
+      count: inventoryLossSummary.documentCount,
+      categories: inventoryLossSummary.reasons.map((row) => ({
+        reason: row.reason,
+        amount:
+          row.incompleteSnapshotCount === 0
+            ? fromPaise(Math.round(row.totalPaise))
+            : null,
+        count: row.documentCount,
+      })),
+      dataQuality: {
+        incompleteSnapshotCount: inventoryLossSummary.incompleteSnapshotCount,
+        sampleIds: inventoryLossSummary.sampleIds,
+        impact:
+          inventoryLossSummary.incompleteSnapshotCount > 0
+            ? "Some classified historical inventory losses have no immutable cost snapshot and are excluded rather than valued from current inventory costs."
+            : null,
+      },
+    },
     accountingBasis:
-      "Expenses are grouped by expenseDate and exclude costs capitalized into purchase or production records.",
+      "Expenses are grouped by expenseDate and exclude costs capitalized into purchase or production records. Classified inventory losses are shown separately and are not included in operating-expense totals.",
   };
 };
 

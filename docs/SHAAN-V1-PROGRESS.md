@@ -120,3 +120,31 @@ inventory/production integration test.
   staging manual acceptance flow, including a mobile viewport pass, verify
   target MongoDB replica-set/index/backups, and approve deployment secrets and
   CORS origins.
+
+## Inventory-loss recognition update — 2026-12-12
+
+- [x] Added explicit classified inventory-loss reasons for damage, wastage,
+      theft, and other documented loss. Generic adjustments and operational
+      stock movements remain outside loss recognition.
+- [x] Recorded immutable weighted-average unit-cost and total-loss snapshots
+      transactionally with finished-goods and raw-material loss deductions.
+- [x] Added P&L inventory-loss totals, separate expense-breakdown reporting,
+      dashboard/Reports presentation, and net-profit deduction without
+      creating duplicate Expense records.
+- [x] Preserved historical costs by using only existing legacy movement
+      snapshots; missing historical loss snapshots return explicit warnings and
+      never use current inventory costs.
+- [x] Added unit and isolated replica-set integration coverage for the ₹29
+      damage/wastage acceptance case, period filtering, no-double-counting,
+      historical snapshots, missing-snapshot warnings, and transaction rollback.
+
+### Verification — 2026-12-12
+
+| Check | Result |
+| --- | --- |
+| `backend npm run typecheck` | Passed |
+| `backend npm test` | Passed: 17 passed, 0 failed, 0 skipped, 0 cancelled |
+| `backend npm run build` | Passed |
+| `frontend npm test` | Passed: 4 passed, 0 failed |
+| `frontend npm run lint` | Passed |
+| `frontend npm run build` | Passed; Vite chunk-size/module-directive advisories are non-blocking |

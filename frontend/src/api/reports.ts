@@ -9,6 +9,7 @@ export interface ProfitAndLossReport {
     onlineOrderCriteria: string;
     cogsBasis: string;
     expenseBasis: string;
+    inventoryLossBasis: string;
   };
 
   period: {
@@ -29,6 +30,7 @@ export interface ProfitAndLossReport {
     totalCogs: number | null;
     grossProfit: number | null;
     operatingExpenses: number;
+    inventoryLosses: number | null;
     netProfit: number | null;
   };
 
@@ -45,6 +47,12 @@ export interface ProfitAndLossReport {
       impact: string | null;
     };
 
+    incompleteInventoryLossSnapshots: {
+      count: number;
+      sampleIds: string[];
+      impact: string | null;
+    };
+
     excludedRefundedOnlineOrders: number;
     excludedDeliveredButUnpaidOnlineOrders: number;
 
@@ -58,6 +66,7 @@ export interface ProfitAndLossReport {
       posSales: number;
       onlineOrders: number;
       expenses: number;
+      inventoryLosses: number;
     };
   };
 }
@@ -94,6 +103,16 @@ export interface ExpenseBreakdownReport {
   period: ReportPeriodDetails;
   categories: Array<{ category: string; amount: number; count: number }>;
   totalAmount: number;
+  inventoryLosses: {
+    totalAmount: number | null;
+    count: number;
+    categories: Array<{ reason: string; amount: number | null; count: number }>;
+    dataQuality: {
+      incompleteSnapshotCount: number;
+      sampleIds: string[];
+      impact: string | null;
+    };
+  };
   accountingBasis: string;
 }
 

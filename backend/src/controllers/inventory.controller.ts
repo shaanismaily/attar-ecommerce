@@ -465,6 +465,9 @@ const recordFinishedStockAdjustment = asyncHandler(
                 | "OPENING_INVENTORY"
                 | "STOCKTAKE_CORRECTION"
                 | "DAMAGE"
+                | "WASTAGE"
+                | "THEFT"
+                | "OTHER_LOSS"
                 | "CUSTOMER_RETURN"
                 | "OTHER",
             performedBy: req.user?._id?.toString(),
@@ -501,6 +504,9 @@ const recordRawMaterialStockAdjustment = asyncHandler(
                 | "OPENING_INVENTORY"
                 | "STOCKTAKE_CORRECTION"
                 | "DAMAGE"
+                | "WASTAGE"
+                | "THEFT"
+                | "OTHER_LOSS"
                 | "OTHER",
             performedBy: req.user?._id?.toString(),
             note: req.body.note,

@@ -1,5 +1,6 @@
 
 import mongoose, { Schema, Types } from "mongoose";
+import { inventoryLossReasons } from "../utils/inventoryLoss.js";
 
 const movementTypes = [
     "PURCHASE",
@@ -25,9 +26,9 @@ const referenceTypes = [
 const adjustmentReasons = [
     "OPENING_INVENTORY",
     "STOCKTAKE_CORRECTION",
-    "DAMAGE",
     "CUSTOMER_RETURN",
     "OTHER",
+    ...inventoryLossReasons,
 ] as const;
 
 interface IStockMovement {
@@ -44,6 +45,8 @@ interface IStockMovement {
     note?: string;
     unitCost?: number;
     totalCost?: number;
+    lossUnitCost?: number;
+    lossValue?: number;
     adjustmentReason?: typeof adjustmentReasons[number];
 }
 
@@ -111,6 +114,16 @@ const stockMovementSchema = new Schema<IStockMovement>(
             type: Number,
             min: 0,
         },
+        lossUnitCost: {
+            type: Number,
+            min: 0,
+            immutable: true,
+        },
+        lossValue: {
+            type: Number,
+            min: 0,
+            immutable: true,
+        },
         adjustmentReason: {
             type: String,
             enum: adjustmentReasons,
@@ -138,6 +151,7 @@ stockMovementSchema.pre("validate", function () {
 stockMovementSchema.index({ variant: 1, createdAt: -1 });
 stockMovementSchema.index({ product: 1, createdAt: -1 });
 stockMovementSchema.index({ referenceType: 1, referenceId: 1 });
+stockMovementSchema.index({ adjustmentReason: 1, direction: 1, createdAt: -1 });
 
 const StockMovement =
     mongoose.models.StockMovement ||

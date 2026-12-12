@@ -131,6 +131,8 @@ export type FinishedStockMovement = {
   note?: string;
   unitCost?: number;
   totalCost?: number;
+  lossUnitCost?: number;
+  lossValue?: number;
   adjustmentReason?: string;
   performedBy?: string | UserReference;
   createdAt: string;
@@ -149,6 +151,8 @@ export type RawMaterialMovement = {
   note?: string;
   unitCostPerGram?: number;
   totalCost?: number;
+  lossUnitCostPerGram?: number;
+  lossValue?: number;
   adjustmentReason?: string;
   performedBy?: string | UserReference;
   createdAt: string;
@@ -169,6 +173,9 @@ export type VariantAdjustmentReason =
   | "OPENING_INVENTORY"
   | "STOCKTAKE_CORRECTION"
   | "DAMAGE"
+  | "WASTAGE"
+  | "THEFT"
+  | "OTHER_LOSS"
   | "CUSTOMER_RETURN"
   | "OTHER";
 

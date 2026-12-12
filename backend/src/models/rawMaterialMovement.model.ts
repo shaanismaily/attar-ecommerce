@@ -1,5 +1,6 @@
 
 import mongoose, { Schema } from "mongoose";
+import { inventoryLossReasons } from "../utils/inventoryLoss.js";
 
 export interface IRawMaterialMovement {
     rawMaterial: mongoose.Types.ObjectId;
@@ -14,11 +15,13 @@ export interface IRawMaterialMovement {
     note?: string;
     unitCostPerGram?: number;
     totalCost?: number;
+    lossUnitCostPerGram?: number;
+    lossValue?: number;
     adjustmentReason?:
         | "OPENING_INVENTORY"
         | "STOCKTAKE_CORRECTION"
-        | "DAMAGE"
-        | "OTHER";
+        | "OTHER"
+        | (typeof inventoryLossReasons)[number];
     createdAt: Date;
 }
 
@@ -78,13 +81,23 @@ const rawMaterialMovementSchema = new Schema<IRawMaterialMovement>(
             type: Number,
             min: 0,
         },
+        lossUnitCostPerGram: {
+            type: Number,
+            min: 0,
+            immutable: true,
+        },
+        lossValue: {
+            type: Number,
+            min: 0,
+            immutable: true,
+        },
         adjustmentReason: {
             type: String,
             enum: [
                 "OPENING_INVENTORY",
                 "STOCKTAKE_CORRECTION",
-                "DAMAGE",
                 "OTHER",
+                ...inventoryLossReasons,
             ],
         },
     },
@@ -93,6 +106,7 @@ const rawMaterialMovementSchema = new Schema<IRawMaterialMovement>(
 
 rawMaterialMovementSchema.index({ rawMaterial: 1, createdAt: -1 });
 rawMaterialMovementSchema.index({ referenceType: 1, referenceId: 1 });
+rawMaterialMovementSchema.index({ adjustmentReason: 1, direction: 1, createdAt: -1 });
 
 export const RawMaterialMovement =
     mongoose.models.RawMaterialMovement ||

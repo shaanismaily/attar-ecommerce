@@ -7,6 +7,7 @@ import {
   ShoppingBag,
   Wallet,
   TrendingUp,
+  TrendingDown,
   Receipt,
   Warehouse,
   Plus,
@@ -151,9 +152,15 @@ function Dashboard() {
       icon: Receipt,
     },
     {
+      label: "Inventory losses",
+      value: report ? formatCurrency(report.totals.inventoryLosses) : "—",
+      description: "Damage, wastage, theft and classified losses",
+      icon: TrendingDown,
+    },
+    {
       label: "Net profit",
       value: report ? formatCurrency(report.totals.netProfit) : "—",
-      description: "Gross profit minus expenses",
+      description: "Gross profit minus expenses and inventory losses",
       icon: ShoppingBag,
     },
   ];
@@ -179,6 +186,8 @@ function Dashboard() {
   const incompleteCostCount =
     (report?.dataQuality.incompleteCostSnapshots.posSales.count ?? 0) +
     (report?.dataQuality.incompleteCostSnapshots.onlineOrders.count ?? 0);
+  const incompleteInventoryLossCount =
+    report?.dataQuality.incompleteInventoryLossSnapshots.count ?? 0;
 
   return (
     <div className="mx-auto max-w-360 px-5 py-7 sm:px-8 lg:px-10 lg:py-10">
@@ -344,7 +353,7 @@ function Dashboard() {
           </div>
         )}
 
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
           {financialStats.map(({ label, value, description, icon: Icon }) => (
             <div key={label} className="border border-[#e5e1d7] bg-white p-5">
               <div className="mb-6 flex items-center justify-between">
@@ -413,6 +422,7 @@ function Dashboard() {
             </div>
 
             {(incompleteCostCount > 0 ||
+              incompleteInventoryLossCount > 0 ||
               report.dataQuality.unattributableHistoricalOnlineDeliveries
                 .count > 0) && (
               <div className="mt-4 flex items-start gap-3 border border-amber-200 bg-amber-50 p-4">
@@ -430,6 +440,15 @@ function Dashboard() {
                       {incompleteCostCount} sales/orders have incomplete cost
                       snapshots. Gross profit and net profit cannot be
                       calculated reliably.
+                    </p>
+                  )}
+
+                  {incompleteInventoryLossCount > 0 && (
+                    <p className="mt-1 text-xs leading-5 text-amber-700">
+                      {incompleteInventoryLossCount} classified inventory loss
+                      {incompleteInventoryLossCount === 1 ? " has" : "es have"}{" "}
+                      no immutable cost snapshot. Inventory losses and net profit
+                      are unavailable rather than valued from current stock costs.
                     </p>
                   )}
 
