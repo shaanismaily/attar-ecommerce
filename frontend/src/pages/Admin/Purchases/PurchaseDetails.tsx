@@ -10,7 +10,7 @@ import {
   Truck,
   UserRound,
 } from "lucide-react";
-import { getPurchaseById, type Purchase } from "../../api/purchases";
+import { getPurchaseById, type Purchase } from "../../../api/purchases";
 
 const formatCurrency = (amount: number) =>
   new Intl.NumberFormat("en-IN", {
@@ -94,7 +94,7 @@ function PurchaseDetails() {
     : 0;
 
   return (
-    <div className="mx-auto max-w-6xl space-y-7">
+    <div className="mx-auto max-w-6xl space-y-7 p-4 sm:p-6 lg:p-8">
       <div className="flex flex-col gap-4 border-b border-[#e5e1d7] pb-6 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <Link

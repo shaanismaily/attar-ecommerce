@@ -61,8 +61,9 @@ const todayInUtc = () => new Date().toISOString().slice(0, 10);
 
 before(async () => {
   // These values deliberately replace process-local test configuration before
-  // importing the HTTP app. The test never reads .env or a business URI.
+  // importing the HTTP app. The test never uses a business URI.
   process.env.NODE_ENV = "test";
+  process.env.DEPLOYMENT_ENVIRONMENT = "test";
   process.env.ACCESS_TOKEN_SECRET = "isolated-commerce-test-access-secret";
   process.env.ACCESS_TOKEN_EXPIRY = "1h";
   process.env.REFRESH_TOKEN_SECRET = "isolated-commerce-test-refresh-secret";
@@ -76,6 +77,7 @@ before(async () => {
     replSet: { count: 1, storageEngine: "wiredTiger" },
   });
   process.env.MONGODB_URI = replSet.getUri("shaan_v1_commerce_isolated");
+  process.env.MONGODB_DB_NAME = "shaan_v1_commerce_isolated";
 
   const { default: connectDB } = await import("../db/index.js");
   await connectDB();

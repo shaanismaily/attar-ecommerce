@@ -1,4 +1,5 @@
 import { User } from "../models/user.model.js";
+import { getRuntimeConfig } from "../config/environment.js";
 import { ApiError } from "../utils/ApiError.js"
 import { asyncHandler } from "../utils/asyncHandler.js"
 import jwt from "jsonwebtoken";
@@ -21,7 +22,7 @@ export const verifyJWT = asyncHandler( async(req, _, next) => {
             throw new ApiError(401, "Unauthorized request");
         }
     
-        const secret = process.env.ACCESS_TOKEN_SECRET;
+        const secret = getRuntimeConfig().auth.accessTokenSecret;
 
         if (!secret) {
             throw new ApiError(500, "ACCESS_TOKEN_SECRET is missing");

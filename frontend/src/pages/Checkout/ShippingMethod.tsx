@@ -12,9 +12,9 @@ function ShippingMethod({ setStep }: ShippingMethodProps) {
         Delivery
       </h2>
       <p className="mb-8 text-sm leading-relaxed text-[#777]">
-        Standard delivery is currently available. SHAAN calculates the final
-        shipping charge on the server when your order is placed, then shows it
-        in your confirmation.
+        SHAAN confirms delivery availability for your selected address and
+        calculates the final shipping charge on the server when your order is
+        placed.
       </p>
 
       <div className="border-2 border-[#0F5132] bg-white p-5">
@@ -26,8 +26,8 @@ function ShippingMethod({ setStep }: ShippingMethodProps) {
             <span className="h-2.5 w-2.5 rounded-full bg-[#0F5132]" />
           </span>
           <div>
-            <p className="text-sm font-medium text-[#222]">Standard delivery</p>
-            <p className="mt-1 text-xs text-[#777]">Usually 5–7 business days</p>
+            <p className="text-sm font-medium text-[#222]">Delivery confirmation</p>
+            <p className="mt-1 text-xs text-[#777]">Timing and availability are confirmed for your address.</p>
             <p className="mt-3 text-xs leading-relaxed text-[#777]">
               Delivery pricing is not entered or trusted in the browser.
             </p>

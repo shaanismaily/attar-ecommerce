@@ -1,6 +1,6 @@
 # SHAAN V1 implementation progress
 
-## Status: automated release audit complete; manual acceptance and deployment approval pending
+## Status: manual acceptance complete; production release preparation complete; owner deployment approval pending
 
 ## Baseline recorded before source changes
 
@@ -114,8 +114,9 @@ inventory/production integration test.
   error state. A live mobile browser interaction could not be completed
   because the browser host was unavailable and a shared Chrome session became
   active; no login/autofill data was touched.
-- A real payment gateway and shipping-rate rules remain intentionally outside
-  V1. Checkout is limited to pending cash-on-delivery/manual-UPI processing.
+- A real payment gateway remains intentionally outside V1. Checkout is limited
+  to pending cash-on-delivery/manual-UPI processing; the owner must configure
+  the server-owned shipping policy before deployment.
 - Do not declare production readiness yet: complete the documented local or
   staging manual acceptance flow, including a mobile viewport pass, verify
   target MongoDB replica-set/index/backups, and approve deployment secrets and
@@ -148,3 +149,42 @@ inventory/production integration test.
 | `frontend npm test` | Passed: 4 passed, 0 failed |
 | `frontend npm run lint` | Passed |
 | `frontend npm run build` | Passed; Vite chunk-size/module-directive advisories are non-blocking |
+
+## Production release preparation — 2026-12-13
+
+- [x] Reviewed and preserved the intentional catalogue editing/multi-image,
+      admin navigation, responsive catalogue scrolling, supplier reactivation,
+      inventory layout, purchase/production organization, and POS payment-sync
+      work. Temporary upload artifacts are not committed.
+- [x] Replaced the implicit production database target with validated runtime
+      configuration, while preserving local `ismailyattar` compatibility.
+- [x] Added startup validation for deployed MongoDB identity/allowlists,
+      replica-set transaction support, HTTPS CORS, cookie/JWT settings,
+      Cloudinary credentials/foldering, and server-owned shipping policies.
+- [x] Added liveness/readiness endpoints, safe error logging, upload-temp
+      cleanup, SPA hosting guidance, safe environment templates, and a full
+      deployment/rollback/backup runbook.
+- [x] Made new product listings drafts by default and kept checkout limited to
+      pending COD/manual-UPI handling.
+- [x] User reported all 17 manual acceptance modules passed.
+
+### Final verification — 2026-12-13
+
+| Check | Result |
+| --- | --- |
+| Backend typecheck | Passed |
+| Backend tests | 21 passed, 0 failed, 0 skipped, 0 cancelled |
+| Backend build | Passed |
+| Backend production dependency audit | 0 vulnerabilities |
+| Frontend lint | Passed |
+| Frontend tests | 4 passed, 0 failed, 0 skipped, 0 cancelled |
+| Frontend build | Passed; chunk-size/module-directive advisories only |
+| Frontend production dependency audit | 0 vulnerabilities |
+
+### Owner release gate
+
+The branch is release-prepared, not deployed. The owner must approve the
+production/staging domains, MongoDB isolation and backup/restore drill,
+shipping price and serviceable areas, Cloudinary service account, initial
+administrator, and COD/manual-UPI operating procedure. The exact checklist is
+in `docs/SHAAN-V1-DEPLOYMENT.md`.

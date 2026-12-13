@@ -168,7 +168,9 @@ than treated as zero cost.
 
 - No real payment gateway is integrated. Checkout offers cash on delivery and
   manual UPI only; staff must verify payment before setting it to paid.
-- Shipping is server-owned at zero until owner pricing rules are supplied.
+- Shipping is server-owned. Staging/production now require an explicit rate,
+  approved free-shipping policy (if any), and serviceable country/state rules;
+  local development/test defaults are not a production shipping policy.
 - Transaction/concurrency/upload rollback E2E testing requires an isolated
   MongoDB replica set and mocked Cloudinary fixture; it was not run against
   live business systems.
@@ -217,3 +219,49 @@ Inventory loss breakdown is not included in Operating expenses.
 | `frontend npm test` | Passed: 4 tests; 4 passed, 0 failed |
 | `frontend npm run lint` | Passed |
 | `frontend npm run build` | Passed; non-blocking Vite chunk-size and dependency module-directive advisories remain |
+
+## Production release preparation — 2026-12-13
+
+The feature scope is frozen. The remaining reviewed catalogue, admin workflow,
+purchase/production organization, supplier reactivation, inventory layout,
+and POS payment-synchronization changes are being committed with this release
+preparation. Commit `503f2a26` remains in branch history and contains the
+inventory-loss accounting work.
+
+### Release safeguards added
+
+- Production/staging now require explicit database identity and environment
+  configuration (`MONGODB_DB_NAME`, matching deployment/database labels, and
+  allowed MongoDB hosts); development remains compatible with `ismailyattar`.
+- The API verifies replica-set/sharded-cluster transaction support, exposes
+  liveness/readiness health endpoints, uses explicit CORS origins, secure
+  configurable cookies, validated JWT settings, and safe error logging.
+- Cloudinary uploads use a configured safe folder and allowed image formats.
+  Upload staging is ignored by Git and error paths remove temporary files.
+- Checkout shipping is server-owned and deployed environments require an
+  explicit rate/free-shipping opt-in and country/state serviceability policy.
+  V1 remains COD/manual-UPI only; payment success is never simulated.
+- New products default to drafts so incomplete listings are not public.
+
+See `docs/SHAAN-V1-DEPLOYMENT.md` for required variables, hosting, backups,
+indexes, staging/production checklists, rollback, and the owner data-entry
+sequence.
+
+### Final verification — 2026-12-13
+
+| Check | Result |
+| --- | --- |
+| `backend npm run typecheck` | Passed |
+| `backend npm test` | Passed: 21 tests; 21 passed, 0 failed, 0 skipped, 0 cancelled |
+| `backend npm run build` | Passed |
+| `backend npm audit --omit=dev --audit-level=high` | Passed: 0 vulnerabilities |
+| `frontend npm run lint` | Passed |
+| `frontend npm test` | Passed: 4 tests; 4 passed, 0 failed, 0 skipped, 0 cancelled |
+| `frontend npm run build` | Passed; non-blocking 832.82 kB chunk-size and dependency module-directive advisories remain |
+| `frontend npm audit --omit=dev --audit-level=high` | Passed: 0 vulnerabilities |
+| `git diff --check` | Passed |
+
+All automated verification uses local/process-isolated configuration and
+MongoMemory replica sets; it does not connect to business data or production
+Cloudinary. The owner still must complete the listed deployment decisions and
+checklist before authorizing a live launch.

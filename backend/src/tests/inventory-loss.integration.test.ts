@@ -54,6 +54,7 @@ const previousDateInUtc = () =>
 
 before(async () => {
   process.env.NODE_ENV = "test";
+  process.env.DEPLOYMENT_ENVIRONMENT = "test";
   process.env.ACCESS_TOKEN_SECRET = "isolated-inventory-loss-access-secret";
   process.env.ACCESS_TOKEN_EXPIRY = "1h";
   process.env.REFRESH_TOKEN_SECRET = "isolated-inventory-loss-refresh-secret";
@@ -67,6 +68,7 @@ before(async () => {
     replSet: { count: 1, storageEngine: "wiredTiger" },
   });
   process.env.MONGODB_URI = replSet.getUri("shaan_v1_inventory_loss_isolated");
+  process.env.MONGODB_DB_NAME = "shaan_v1_inventory_loss_isolated";
 
   const { default: connectDB } = await import("../db/index.js");
   await connectDB();

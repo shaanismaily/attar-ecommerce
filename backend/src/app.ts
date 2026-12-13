@@ -3,20 +3,26 @@ import cookieParser from "cookie-parser";
 import cors from "cors";
 import multer from "multer";
 import connectDB from "./db/index.js";
+import { getRuntimeConfig } from "./config/environment.js";
+import { liveness } from "./controllers/healthcheck.controller.js";
 import { ApiError } from "./utils/ApiError.js";
+import { removeTemporaryFile } from "./utils/cloudinary.js";
 
 const app = express();
+const configuration = getRuntimeConfig();
 
 const allowedOrigins = new Set(
-  (process.env.CORS_ORIGIN ?? "")
-    .split(",")
-    .map((origin) => origin.trim())
-    .filter(Boolean)
+  configuration.cors.allowedOrigins
 );
 
-if (process.env.NODE_ENV === "production" && allowedOrigins.size === 0) {
-  throw new Error("CORS_ORIGIN must be configured in production");
-}
+app.disable("x-powered-by");
+app.set("trust proxy", configuration.trustProxy);
+app.use((_req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.setHeader("X-Frame-Options", "DENY");
+  next();
+});
 
 app.use(
   cors({
@@ -26,7 +32,9 @@ app.use(
       if (
         !origin ||
         allowedOrigins.has(origin) ||
-        (process.env.NODE_ENV !== "production" && allowedOrigins.size === 0)
+        ((configuration.deploymentEnvironment === "development" ||
+          configuration.deploymentEnvironment === "test") &&
+          allowedOrigins.size === 0)
       ) {
         callback(null, true);
         return;
@@ -38,9 +46,13 @@ app.use(
   })
 );
 
-app.use(express.json({limit: "16kb"}))
-app.use(express.urlencoded({ extended: true, limit: "16kb" }))
-app.use(cookieParser())
+// This endpoint deliberately does not wait for MongoDB, allowing hosting
+// platforms to distinguish a live process from a database-ready application.
+app.get("/api/v1/health/live", liveness);
+
+app.use(express.json({ limit: "16kb" }));
+app.use(express.urlencoded({ extended: true, limit: "16kb" }));
+app.use(cookieParser());
 app.use(async (_req, _res, next) => {
   try {
     await connectDB();
@@ -88,8 +100,22 @@ app.use("/api/v1/customers", customerRouter)
 app.use("/api/v1/inventory", inventoryRouter)
 app.use("/api/v1/supplier-payments", supplierPaymentRouter)
 
+const getTemporaryUploadPaths = (req: express.Request) => {
+  const files = req.files;
+  const fromArray = Array.isArray(files) ? files : [];
+  const fromFieldMap =
+    files && !Array.isArray(files)
+      ? Object.values(files).flatMap((fieldFiles) => fieldFiles)
+      : [];
 
-const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
+  return [req.file, ...fromArray, ...fromFieldMap]
+    .map((file) => file?.path)
+    .filter((path): path is string => Boolean(path));
+};
+
+const errorHandler: ErrorRequestHandler = async (err, req, res, _next) => {
+  await Promise.all(getTemporaryUploadPaths(req).map(removeTemporaryFile));
+
   const isValidationError = err?.name === "ValidationError";
   const isDuplicateKeyError = err?.code === 11000;
   const isMulterError = err instanceof multer.MulterError;
@@ -117,6 +143,16 @@ const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
       : err instanceof ApiError
         ? err.message
         : "Internal server error";
+
+  if (statusCode >= 500) {
+    // Do not log request bodies, authorization headers, or database URLs.
+    console.error("Unhandled API request error", {
+      method: req.method,
+      path: req.originalUrl,
+      statusCode,
+      errorName: err?.name ?? "UnknownError",
+    });
+  }
 
   res.status(statusCode).json({
     success: false,

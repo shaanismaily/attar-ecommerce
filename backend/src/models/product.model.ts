@@ -76,7 +76,7 @@ const productSchema = new Schema<IProduct, Model<IProduct>>( {
     },
     isPublished: {
         type: Boolean,
-        default: true,
+        default: false,
     },
     gender: {
         type: String,

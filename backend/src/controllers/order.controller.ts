@@ -5,6 +5,7 @@ import { Order } from "../models/order.model.js";
 import { Product } from "../models/product.model.js";
 import { Variant } from "../models/variant.model.js";
 import inventoryService from "../services/inventory.service.js";
+import { getRuntimeConfig } from "../config/environment.js";
 import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
@@ -119,11 +120,43 @@ const parseCheckoutLines = (value: unknown): CheckoutLine[] => {
   return [...linesByVariant.values()];
 };
 
-const calculateShippingChargePaise = (_subtotalPaise: number) => {
-  // The owner has not yet configured delivery pricing. V1 deliberately uses a
-  // server-owned zero charge rather than accepting a client-supplied amount.
-  // Replace this policy with an owner-configured shipping service later.
-  return 0;
+const normalizeDeliveryArea = (value: string) =>
+  value.trim().toLocaleLowerCase("en-IN");
+
+const assertAddressIsServiceable = (address: { country: string; state: string }) => {
+  const shipping = getRuntimeConfig().shipping;
+  const country = normalizeDeliveryArea(address.country);
+  const state = normalizeDeliveryArea(address.state);
+
+  // Local development and isolated tests intentionally have no delivery list.
+  // Deployed configurations require an explicit country and state policy.
+  if (
+    shipping.serviceableCountries.length > 0 &&
+    !shipping.serviceableCountries.includes(country)
+  ) {
+    throw new ApiError(422, "Delivery is not available for this country");
+  }
+
+  if (
+    shipping.serviceableStates !== "*" &&
+    shipping.serviceableStates.length > 0 &&
+    !shipping.serviceableStates.includes(state)
+  ) {
+    throw new ApiError(422, "Delivery is not available for this state");
+  }
+};
+
+const calculateShippingChargePaise = (subtotalPaise: number) => {
+  const shipping = getRuntimeConfig().shipping;
+
+  if (
+    shipping.freeThresholdPaise !== undefined &&
+    subtotalPaise >= shipping.freeThresholdPaise
+  ) {
+    return 0;
+  }
+
+  return shipping.flatRatePaise;
 };
 
 const getSingleQueryValue = (value: unknown, field: string) => {
@@ -193,6 +226,8 @@ const createOrder = asyncHandler(async (req: Request, res: Response) => {
       if (!address) {
         throw new ApiError(404, "Address not found");
       }
+
+      assertAddressIsServiceable(address);
 
       const addressTypes = ["home", "work", "other"] as const;
 

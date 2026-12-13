@@ -3,9 +3,9 @@ import type { FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import axios from "axios";
 import { ArrowLeft, Factory, Plus, Trash2, TriangleAlert } from "lucide-react";
-import { createProductionBatch } from "../../api/production";
-import { getRawMaterials, type RawMaterial } from "../../api/rawMaterials";
-import { getVariants, type Variant } from "../../api/variants";
+import { createProductionBatch } from "../../../api/production";
+import { getRawMaterials, type RawMaterial } from "../../../api/rawMaterials";
+import { getVariants, type Variant } from "../../../api/variants";
 
 type OutputForm = {
   variantId: string;
@@ -185,7 +185,7 @@ function NewProduction() {
   const selectedVariantIds = new Set(outputs.map((output) => output.variantId).filter(Boolean));
 
   return (
-    <div className="mx-auto max-w-5xl space-y-7">
+    <div className="mx-auto max-w-5xl space-y-7 p-4 sm:p-6 lg:p-8">
       <div className="flex items-start gap-3">
         <Link to="/admin/production" className="mt-1 rounded-lg p-2 text-[#0F5132] transition hover:bg-[#e8efe9]" aria-label="Back to production history"><ArrowLeft size={20} /></Link>
         <div>

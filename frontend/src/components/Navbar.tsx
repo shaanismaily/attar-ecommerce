@@ -12,7 +12,9 @@ function Navbar() {
   const location = useLocation();
 
   const { cart } = useCart();
-  const authStatus = useSelector((state: RootState) => state.auth.status);
+  const { status: authStatus, user } = useSelector(
+    (state: RootState) => state.auth,
+  );
 
   useEffect(() => {
     const handleScroll = () => setScrolled(window.scrollY > 40);
@@ -43,6 +45,7 @@ function Navbar() {
     { to: "/about", label: "About" },
     { to: "/contact", label: "Contact" },
   ];
+  const isAdmin = authStatus && user?.role === "admin";
 
   return (
     <>
@@ -102,6 +105,20 @@ function Navbar() {
                 </Link>
               )}
 
+              {isAdmin && (
+                <Link
+                  to="/admin"
+                  className={`hidden items-center px-4 py-2 border text-[0.72rem] tracking-widest uppercase font-medium transition-all duration-300 hover:bg-[#C9A227] hover:text-white hover:border-[#C9A227] lg:flex ${
+                    scrolled || !isHome
+                      ? "border-[#0F5132] text-[#0F5132]"
+                      : "border-[#C9A227] text-[#C9A227]"
+                  }`}
+                  style={{ fontFamily: "var(--font-sans)" }}
+                >
+                  Admin Dashboard
+                </Link>
+              )}
+
               {/* Account */}
               {authStatus && (
                 <Link
@@ -156,6 +173,15 @@ function Navbar() {
                 {link.label}
               </Link>
             ))}
+            {isAdmin && (
+              <Link
+                to="/admin"
+                className="block py-3 text-[0.82rem] tracking-[0.15em] uppercase text-[#0F5132] hover:text-[#C9A227] border-b border-[#f0ede4] transition-colors"
+                style={{ fontFamily: "var(--font-sans)" }}
+              >
+                Admin Dashboard
+              </Link>
+            )}
           </div>
         )}
       </nav>

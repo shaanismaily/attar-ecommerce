@@ -6,6 +6,7 @@ import { ApiResponse } from "../utils/ApiResponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import {
   deleteFromCloudinary,
+  removeTemporaryFile,
   uploadOnCloudinary,
 } from "../utils/cloudinary.js";
 import slugify from "slugify";
@@ -57,6 +58,11 @@ type ProductVariantInput = {
   price: number;
   stock: number;
   isAvailable: boolean;
+};
+
+type ProductImage = {
+  url: string;
+  publicId: string;
 };
 
 const createProduct = asyncHandler(async (req, res) => {
@@ -302,12 +308,7 @@ const createProduct = asyncHandler(async (req, res) => {
     throw new ApiError(400, "At least one image is required");
   }
 
-  type ImageUrl = {
-    url: string;
-    publicId: string;
-  };
-
-  const imageUrls: ImageUrl[] = [];
+  const imageUrls: ProductImage[] = [];
   const cleanupUploadedImages = async () => {
     for (const image of imageUrls) {
       try {
@@ -317,7 +318,7 @@ const createProduct = asyncHandler(async (req, res) => {
         // upload that requires operational cleanup.
         console.error(
           `Failed to compensate Cloudinary upload ${image.publicId}`,
-          cleanupError
+          { errorName: cleanupError instanceof Error ? cleanupError.name : "UnknownError" },
         );
       }
     }
@@ -333,7 +334,9 @@ const createProduct = asyncHandler(async (req, res) => {
 
   const newArrival = parseBoolean(isNewArrival);
 
-  const published = parseBoolean(isPublished);
+  // New catalogue records stay drafts unless an administrator explicitly
+  // publishes them after completing the listing.
+  const published = parseBoolean(isPublished) ?? false;
 
   // ------------------------------------------
   // Create product and variants atomically
@@ -444,6 +447,91 @@ const createProduct = asyncHandler(async (req, res) => {
       },
       "Product and variants created successfully"
     )
+  );
+});
+
+const updateProductImages = asyncHandler(async (req, res) => {
+  const { productId } = req.params;
+
+  if (!mongoose.isValidObjectId(productId)) {
+    throw new ApiError(400, "Invalid product ID");
+  }
+
+  const imageFiles = req.files as Express.Multer.File[] | undefined;
+  if (!imageFiles?.length) {
+    throw new ApiError(400, "At least one image is required");
+  }
+
+  const product = await Product.findById(productId);
+  if (!product) {
+    throw new ApiError(404, "Product not found");
+  }
+
+  const oldImages: ProductImage[] = product.images.map((image) => ({
+    url: image.url,
+    publicId: image.publicId,
+  }));
+  const newImages: ProductImage[] = [];
+
+  const cleanupNewImages = async () => {
+    for (const image of newImages) {
+      try {
+        await deleteFromCloudinary(image.publicId);
+      } catch (cleanupError) {
+        console.error(
+          `Failed to compensate Cloudinary upload ${image.publicId}`,
+        { errorName: cleanupError instanceof Error ? cleanupError.name : "UnknownError" },
+        );
+      }
+    }
+  };
+
+  try {
+    for (const file of imageFiles) {
+      const uploadedImage = await uploadOnCloudinary(file.path);
+      if (!uploadedImage) {
+        throw new ApiError(500, "Failed to upload image");
+      }
+
+      newImages.push({
+        url: uploadedImage.secure_url,
+        publicId: uploadedImage.public_id,
+      });
+    }
+
+    product.images = newImages;
+    await product.save();
+  } catch (error) {
+    await cleanupNewImages();
+    throw error;
+  } finally {
+    await Promise.all(
+      imageFiles.map((file) => removeTemporaryFile(file.path)),
+    );
+  }
+
+  for (const image of oldImages) {
+    try {
+      await deleteFromCloudinary(image.publicId);
+    } catch (cleanupError) {
+      console.error(
+        `Failed to delete replaced Cloudinary image ${image.publicId}`,
+        { errorName: cleanupError instanceof Error ? cleanupError.name : "UnknownError" },
+      );
+    }
+  }
+
+  const updatedProduct = await Product.findById(product._id).populate(
+    "category",
+    "name slug",
+  );
+
+  return res.status(200).json(
+    new ApiResponse(
+      200,
+      updatedProduct,
+      "Product images updated successfully",
+    ),
   );
 });
 
@@ -1451,6 +1539,7 @@ const getFeaturedProduct = asyncHandler(async (_, res) => {
 
 export {
   createProduct,
+  updateProductImages,
   updateProduct,
   deleteProduct,
   getProducts,

@@ -98,7 +98,7 @@ function Home() {
             >
               ✦ Royal Oudh &nbsp;·&nbsp; Pure Attars &nbsp;·&nbsp; Arabian
               Heritage &nbsp;·&nbsp; Handcrafted Excellence &nbsp;·&nbsp; 100%
-              Natural &nbsp;·&nbsp; Free Shipping over ₹599
+              Natural &nbsp;·&nbsp; Delivery confirmed at checkout
             </span>
           ))}
         </div>
@@ -118,15 +118,16 @@ function Home() {
         </div>
 
         <div
-          className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4"
+          className="flex gap-4 overflow-x-auto overscroll-x-contain scroll-smooth pb-4 snap-x snap-mandatory"
           aria-busy={loading}
           aria-live="polite"
+          aria-label="Featured collections"
         >
           {loading &&
             Array.from({ length: 5 }).map((_, index) => (
               <div
                 key={index}
-                className="aspect-3/4 overflow-hidden bg-[#e8e3d8] animate-pulse"
+                className="w-[calc((100%-1rem)/2)] shrink-0 snap-start aspect-3/4 overflow-hidden bg-[#e8e3d8] animate-pulse md:w-[calc((100%-2rem)/3)] lg:w-[calc((100%-4rem)/5)]"
                 aria-label="Loading collection"
               >
                 <div className="h-full flex flex-col justify-end p-5 bg-linear-to-t from-[#d8d1c1] via-[#e8e3d8] to-[#f3efe6]">
@@ -138,7 +139,7 @@ function Home() {
             ))}
 
           {!loading && error && (
-            <div className="col-span-full py-10 text-center">
+            <div className="w-full shrink-0 py-10 text-center">
               <p className="text-(--color-charcoal) mb-4">{error}</p>
               <button
                 type="button"
@@ -151,7 +152,7 @@ function Home() {
           )}
 
           {!loading && !error && collections.length === 0 && (
-            <p className="col-span-full py-10 text-center text-(--color-stone)">
+            <p className="w-full shrink-0 py-10 text-center text-(--color-stone)">
               No collections are available yet.
             </p>
           )}
@@ -162,7 +163,7 @@ function Home() {
               <Link
                 key={col._id}
                 to={`/shop?category=${col.slug}`}
-                className="group relative overflow-hidden aspect-3/4 bg-[#0a2e1c]"
+                className="group relative w-[calc((100%-1rem)/2)] shrink-0 snap-start overflow-hidden aspect-3/4 bg-[#0a2e1c] md:w-[calc((100%-2rem)/3)] lg:w-[calc((100%-4rem)/5)]"
               >
                 <img
                   src={col.image}
@@ -229,10 +230,18 @@ function Home() {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-5">
+          <div
+            className="flex gap-5 overflow-x-auto overscroll-x-contain scroll-smooth pb-4 snap-x snap-mandatory"
+            aria-label="Best-selling products"
+          >
             {products.length > 0 &&
               products.map((product: Product) => (
-                <ProductCard key={product._id} product={product} />
+                <div
+                  key={product._id}
+                  className="w-[calc((100%-1.25rem)/2)] shrink-0 snap-start md:w-[calc((100%-2.5rem)/3)] lg:w-[calc((100%-3.75rem)/4)]"
+                >
+                  <ProductCard product={product} />
+                </div>
               ))}
           </div>
         </div>
@@ -381,7 +390,7 @@ function Home() {
                 <path d="M5 12h14M12 5l7 7-7 7M3 17l-1 4 4-1 14-14-3-3L3 17z" />
               ),
               title: "Fast & Secure Delivery",
-              desc: "Fully insured and tracked delivery to 40+ countries. Order by 2PM for same-day dispatch on weekdays.",
+              desc: "Delivery availability, charges, and dispatch timing are confirmed for your address before your order is finalized.",
             },
           ].map((item, i) => (
             <div key={i} className="text-center group">

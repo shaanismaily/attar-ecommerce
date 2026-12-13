@@ -9,9 +9,9 @@ import {
   Save,
   Trash2,
 } from "lucide-react";
-import { createPurchase, type CreatePurchaseItem } from "../../api/purchases";
-import { getRawMaterials, type RawMaterial } from "../../api/rawMaterials";
-import { getSuppliers, type Supplier } from "../../api/suppliers";
+import { createPurchase, type CreatePurchaseItem } from "../../../api/purchases";
+import { getRawMaterials, type RawMaterial } from "../../../api/rawMaterials";
+import { getSuppliers, type Supplier } from "../../../api/suppliers";
 
 type PurchaseLine = {
   id: string;
@@ -247,7 +247,7 @@ function NewPurchase() {
   };
 
   return (
-    <div className="mx-auto max-w-6xl space-y-7">
+    <div className="mx-auto max-w-6xl space-y-7 p-4 sm:p-6 lg:p-8">
       <div className="flex flex-col gap-4 border-b border-[#e5e1d7] pb-6 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <Link

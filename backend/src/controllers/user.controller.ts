@@ -2,18 +2,22 @@ import { User } from "../models/user.model.js";
 import { ApiError } from "../utils/ApiError.js";
 import { ApiResponse } from "../utils/ApiResponse.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
+import { getRuntimeConfig } from "../config/environment.js";
 import jwt from "jsonwebtoken";
 import type { JwtPayload } from "jsonwebtoken";
 import mongoose, { Types } from "mongoose";
+import type { CookieOptions } from "express";
 import { linkOrCreateOnlineCustomer } from "../services/customer.service.js";
 
-const options = {
-  httpOnly: true,
-  secure: process.env.NODE_ENV === "production",
-  sameSite:
-    process.env.NODE_ENV === "production"
-      ? ("none" as const)
-      : ("lax" as const),
+const getCookieOptions = (): CookieOptions => {
+  const { cookies } = getRuntimeConfig();
+
+  return {
+    httpOnly: true,
+    secure: cookies.secure,
+    sameSite: cookies.sameSite,
+    ...(cookies.domain ? { domain: cookies.domain } : {}),
+  };
 };
 
 interface DecodedToken extends JwtPayload {
@@ -131,8 +135,8 @@ const registerUser = asyncHandler(async (req, res) => {
 
   return res
     .status(201)
-    .cookie("accessToken", accessToken, options)
-    .cookie("refreshToken", refreshToken, options)
+    .cookie("accessToken", accessToken, getCookieOptions())
+    .cookie("refreshToken", refreshToken, getCookieOptions())
     .json(
       new ApiResponse(
         201,
@@ -177,8 +181,8 @@ const loginUser = asyncHandler(async (req, res) => {
 
   return res
     .status(200)
-    .cookie("accessToken", accessToken, options)
-    .cookie("refreshToken", refreshToken, options)
+    .cookie("accessToken", accessToken, getCookieOptions())
+    .cookie("refreshToken", refreshToken, getCookieOptions())
     .json(
       new ApiResponse(
         200,
@@ -201,8 +205,8 @@ const logoutUser = asyncHandler(async (req, res) => {
 
   return res
     .status(200)
-    .clearCookie("accessToken", options)
-    .clearCookie("refreshToken", options)
+    .clearCookie("accessToken", getCookieOptions())
+    .clearCookie("refreshToken", getCookieOptions())
     .json(new ApiResponse(200, {}, "User logged out successfully"));
 });
 
@@ -214,7 +218,7 @@ const refreshAccessToken = asyncHandler(async (req, res) => {
     throw new ApiError(401, "Unauthorized request");
   }
 
-  const secret = process.env.REFRESH_TOKEN_SECRET;
+  const secret = getRuntimeConfig().auth.refreshTokenSecret;
 
   if (!secret) {
     throw new ApiError(500, "REFRESH_TOKEN_SECRET is missing");
@@ -242,8 +246,8 @@ const refreshAccessToken = asyncHandler(async (req, res) => {
 
     return res
       .status(200)
-      .cookie("accessToken", accessToken, options)
-      .cookie("refreshToken", refreshToken, options)
+      .cookie("accessToken", accessToken, getCookieOptions())
+      .cookie("refreshToken", refreshToken, getCookieOptions())
       .json(new ApiResponse(200, null, "Access token refreshed"));
   } catch (error: unknown) {
     throw new ApiError(401, "Invalid refresh token");

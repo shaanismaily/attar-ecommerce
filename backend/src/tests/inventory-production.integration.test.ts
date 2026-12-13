@@ -54,16 +54,19 @@ test(
     let server: Server | undefined;
 
     try {
-      // These values exist only in this test process. No .env file is loaded.
+      // These values exist only in this test process and replace every
+      // database-affecting setting before the app is imported.
       // Connect directly to the generated replica-set URI before loading the
       // app, so request handling sees an already-isolated Mongoose connection
       // and never reads MONGODB_URI from user configuration.
       process.env.NODE_ENV = "test";
+      process.env.DEPLOYMENT_ENVIRONMENT = "test";
       process.env.ACCESS_TOKEN_SECRET = "isolated-test-access-secret";
       process.env.ACCESS_TOKEN_EXPIRY = "1h";
       process.env.REFRESH_TOKEN_SECRET = "isolated-test-refresh-secret";
       process.env.REFRESH_TOKEN_EXPIRY = "1d";
       process.env.CORS_ORIGIN = "http://isolated.test";
+      process.env.MONGODB_DB_NAME = databaseName;
 
       await mongoose.connect(replSet.getUri(databaseName));
 
@@ -231,6 +234,44 @@ test(
       assert.equal(productResponse.body.data.variants[0]?.averageCostPerUnit, 0);
       const productId = productResponse.body.data.product._id;
       const variantId = productResponse.body.data.variants[0]!._id;
+
+      const replacementImagesForm = new FormData();
+      replacementImagesForm.append(
+        "images",
+        new Blob([Uint8Array.from([137, 80, 78, 71])], {
+          type: "image/png",
+        }),
+        "replacement-one.png"
+      );
+      replacementImagesForm.append(
+        "images",
+        new Blob([Uint8Array.from([137, 80, 78, 71])], {
+          type: "image/png",
+        }),
+        "replacement-two.png"
+      );
+      const replacementResponse = await request<{
+        images: Array<{ publicId: string }>;
+      }>(`/admin/products/${productId}/images`, {
+        method: "PATCH",
+        headers: authHeaders,
+        body: replacementImagesForm,
+      });
+      assert.equal(replacementResponse.response.status, 200);
+      assert.deepEqual(
+        replacementResponse.body.data.images.map((image) => image.publicId),
+        ["isolated-product-2", "isolated-product-3"]
+      );
+      assert.deepEqual(destroyedPublicIds, ["isolated-product-1"]);
+      assert.deepEqual(
+        (await Product.findById(productId).lean())?.images.map(
+          (image) => image.publicId
+        ),
+        ["isolated-product-2", "isolated-product-3"]
+      );
+      const variantAfterImageUpdate = await Variant.findById(variantId).lean();
+      assert.equal(variantAfterImageUpdate?.stock, 0);
+      assert.equal(variantAfterImageUpdate?.averageCostPerUnit, 0);
 
       const supplierResponse = await request<{ _id: string }>("/suppliers", {
         method: "POST",
@@ -466,8 +507,8 @@ test(
         body: duplicateForm,
       });
       assert.equal(duplicateProduct.response.status, 409);
-      assert.equal(uploadedPublicIds.length, 3);
-      assert.deepEqual(destroyedPublicIds, ["isolated-product-3"]);
+      assert.equal(uploadedPublicIds.length, 5);
+      assert.deepEqual(destroyedPublicIds, ["isolated-product-1", "isolated-product-5"]);
       assert.equal(await Product.countDocuments({}), 2);
     } finally {
       (cloudinary.uploader as unknown as MockUploader).upload = originalUpload;

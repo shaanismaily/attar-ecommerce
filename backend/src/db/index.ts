@@ -1,8 +1,17 @@
 
 import mongoose from "mongoose";
-import { DB_NAME } from "../constants.js";
+import {
+  getRuntimeConfig,
+  type RuntimeConfig,
+} from "../config/environment.js";
 
 let connectionPromise: Promise<typeof mongoose> | null = null;
+let transactionSupportVerified = false;
+
+mongoose.connection.on("disconnected", () => {
+  connectionPromise = null;
+  transactionSupportVerified = false;
+});
 
 const assertTransactionSupport = async () => {
   const database = mongoose.connection.db;
@@ -25,13 +34,29 @@ const assertTransactionSupport = async () => {
   }
 };
 
+const verifyConnectedDatabase = async (configuration: RuntimeConfig) => {
+  if (mongoose.connection.name !== configuration.mongo.dbName) {
+    throw new Error("MongoDB connected to an unexpected database name");
+  }
+
+  if (!transactionSupportVerified) {
+    await assertTransactionSupport();
+    transactionSupportVerified = true;
+  }
+};
+
 const connectDB = async (): Promise<typeof mongoose> => {
+  const configuration = getRuntimeConfig();
+
   if (mongoose.connection.readyState === 1) {
+    await verifyConnectedDatabase(configuration);
     return mongoose;
   }
 
+  transactionSupportVerified = false;
+
   if (!connectionPromise) {
-    const mongoUri = process.env.MONGODB_URI;
+    const mongoUri = configuration.mongo.uri;
 
     if (!mongoUri) {
       throw new Error("MONGODB_URI is not configured");
@@ -39,19 +64,21 @@ const connectDB = async (): Promise<typeof mongoose> => {
 
     connectionPromise = mongoose
       .connect(mongoUri, {
-        dbName: DB_NAME,
+        dbName: configuration.mongo.dbName,
+        autoIndex: configuration.mongo.autoIndex,
       })
       .then(async () => {
-        await assertTransactionSupport();
+        await verifyConnectedDatabase(configuration);
 
         console.log(
-          `MongoDB connected! DB host: ${mongoose.connection.host}`
+          `MongoDB connected (host=${mongoose.connection.host}, database=${mongoose.connection.name}, transactions=enabled)`
         );
 
         return mongoose;
       })
       .catch(async (error: unknown) => {
         connectionPromise = null;
+        transactionSupportVerified = false;
 
         // Close the connection if transaction validation failed after MongoDB had already connected.
         if (mongoose.connection.readyState === 1) {

@@ -198,8 +198,8 @@ const orderSchema = new Schema<IOrder, Model<IOrder>>(
       required: true,
       min: 0,
     },
-    // V1 has no owner-configured delivery pricing yet. The controller owns the
-    // policy and persists its result instead of accepting a client total.
+    // The controller owns the configured delivery policy and persists its
+    // result instead of accepting a client-supplied total.
     shippingCharge: {
       type: Number,
       required: true,

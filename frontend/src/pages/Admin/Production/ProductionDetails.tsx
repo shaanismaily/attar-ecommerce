@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import axios from "axios";
 import { ArrowLeft, Factory, Package, ReceiptText } from "lucide-react";
-import { getProductionBatchById, type ProductionBatch, type ProductionOutput } from "../../api/production";
+import { getProductionBatchById, type ProductionBatch, type ProductionOutput } from "../../../api/production";
 
 const formatCurrency = (amount: number) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 2 }).format(amount);
 const formatDate = (value: string) => new Date(value).toLocaleDateString("en-IN", { day: "numeric", month: "long", year: "numeric" });
@@ -52,7 +52,7 @@ function ProductionDetails() {
   const bottleCount = batch.outputs.reduce((sum, output) => sum + output.bottleCount, 0);
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="mx-auto max-w-5xl space-y-6 p-4 sm:p-6 lg:p-8">
       <div className="flex items-start gap-3"><Link to="/admin/production" className="mt-1 rounded-lg p-2 text-[#0F5132] transition hover:bg-[#e8efe9]" aria-label="Back to production history"><ArrowLeft size={20} /></Link><div><p className="text-sm text-[#8b887e]">Production batch</p><h1 className="font-display text-3xl text-[#0b3522]">#{batch._id.slice(-7).toUpperCase()}</h1><p className="mt-1 text-sm text-[#77746b]">Recorded {formatDate(batch.productionDate)}</p></div></div>
 
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4"><div className="rounded-xl border border-[#e5e1d7] bg-white p-5"><Factory size={19} className="text-[#0F5132]" /><p className="mt-3 text-xs uppercase tracking-wide text-[#77746b]">Raw material</p><p className="mt-1 font-semibold text-[#0b3522]">{getMaterialName(batch)}</p></div><div className="rounded-xl border border-[#e5e1d7] bg-white p-5"><Package size={19} className="text-[#0F5132]" /><p className="mt-3 text-xs uppercase tracking-wide text-[#77746b]">Finished output</p><p className="mt-1 font-semibold text-[#0b3522]">{bottleCount} bottles · {batch.totalVolumeMl.toLocaleString("en-IN")} ml</p></div><div className="rounded-xl border border-[#e5e1d7] bg-white p-5"><ReceiptText size={19} className="text-[#0F5132]" /><p className="mt-3 text-xs uppercase tracking-wide text-[#77746b]">Bulk consumed</p><p className="mt-1 font-semibold text-[#0b3522]">{batch.consumedGrams.toLocaleString("en-IN")} g</p></div><div className="rounded-xl border border-[#e5e1d7] bg-white p-5"><ReceiptText size={19} className="text-[#c9a227]" /><p className="mt-3 text-xs uppercase tracking-wide text-[#77746b]">Total cost</p><p className="mt-1 font-semibold text-[#0b3522]">{formatCurrency(batch.totalProductionCost)}</p></div></section>

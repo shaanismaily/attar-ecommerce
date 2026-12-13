@@ -17,6 +17,16 @@ import {
   type PaymentMethod,
 } from "../../../api/sales";
 import useProducts from "../../../hooks/useProducts";
+import {
+  calculateAmountReceived,
+  calculateCartTotalPaise,
+  calculateCashChange,
+  calculateLineTotalPaise,
+  fromPaise,
+  isValidMoneyAmount,
+  parseAmount,
+  toPaise,
+} from "./paymentCalculations";
 
 type CartItem = {
   variantId: string;
@@ -78,24 +88,21 @@ function NewSale() {
       });
   }, [products, search]);
 
-  const totalAmount = useMemo(
-    () =>
-      cart.reduce(
-        (total, item) =>
-          total + item.sellingPrice * item.quantity,
-        0
-      ),
+  const totalPaise = useMemo(
+    () => calculateCartTotalPaise(cart),
     [cart]
   );
-
-  const receivedAmount =
-    amountReceived.trim() === ""
-      ? 0
-      : Number(amountReceived);
-
+  const totalAmount = fromPaise(totalPaise);
+  const cashAmountReceived = parseAmount(amountReceived);
+  const hasValidCashAmount = isValidMoneyAmount(cashAmountReceived);
+  const receivedAmount = calculateAmountReceived(
+    paymentMethod,
+    totalPaise,
+    cashAmountReceived
+  );
   const changeReturned =
-    paymentMethod === "CASH"
-      ? Math.max(0, receivedAmount - totalAmount)
+    paymentMethod === "CASH" && hasValidCashAmount
+      ? calculateCashChange(totalPaise, cashAmountReceived)
       : 0;
 
   const addToCart = (
@@ -188,10 +195,6 @@ function NewSale() {
     method: PaymentMethod
   ) => {
     setPaymentMethod(method);
-
-    if (method !== "CASH") {
-      setAmountReceived(totalAmount.toFixed(2));
-    }
   };
 
   const handleSubmit = async () => {
@@ -204,7 +207,7 @@ function NewSale() {
 
     const invalidItem = cart.find(
       (item) =>
-        !Number.isFinite(item.sellingPrice) ||
+        !isValidMoneyAmount(item.sellingPrice) ||
         item.sellingPrice <= 0 ||
         !Number.isInteger(item.quantity) ||
         item.quantity < 1
@@ -219,8 +222,8 @@ function NewSale() {
 
     if (paymentMethod === "CASH") {
       if (
-        !Number.isFinite(receivedAmount) ||
-        receivedAmount < totalAmount
+        !hasValidCashAmount ||
+        toPaise(cashAmountReceived) < totalPaise
       ) {
         setError(
           "Amount received must be equal to or greater than the total."
@@ -569,8 +572,8 @@ function NewSale() {
 
                     <p className="mt-2 text-right text-sm font-medium text-[#0b3522]">
                       ₹
-                      {(
-                        item.sellingPrice * item.quantity
+                      {fromPaise(
+                        calculateLineTotalPaise(item)
                       ).toFixed(2)}
                     </p>
                   </div>
@@ -659,7 +662,11 @@ function NewSale() {
                 type="number"
                 min="0"
                 step="0.01"
-                value={amountReceived}
+                value={
+                  paymentMethod === "CASH"
+                    ? amountReceived
+                    : totalAmount.toFixed(2)
+                }
                 onChange={(event) =>
                   setAmountReceived(event.target.value)
                 }

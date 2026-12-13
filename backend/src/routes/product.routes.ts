@@ -3,6 +3,7 @@ import { verifyJWT } from "../middlewares/auth.middleware.js";
 import { verifyAdmin } from "../middlewares/admin.middleware.js";
 import { 
     createProduct,
+    updateProductImages,
     updateProduct,
     deleteProduct,
     getProducts,
@@ -20,6 +21,7 @@ router.get("/products/:slug", getProduct);
 
 // Only admin can modify products
 router.post("/admin/products", verifyJWT, verifyAdmin, upload.array("images", 5), createProduct);
+router.patch("/admin/products/:productId/images", verifyJWT, verifyAdmin, upload.array("images", 5), updateProductImages);
 router.patch("/admin/products/:productId", verifyJWT, verifyAdmin, updateProduct);
 router.delete("/admin/products/:productId", verifyJWT, verifyAdmin, deleteProduct);
 

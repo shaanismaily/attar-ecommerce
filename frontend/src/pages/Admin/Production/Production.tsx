@@ -13,9 +13,9 @@ import {
   getProductionBatches,
   type ProductionBatch,
   type ProductionListParams,
-} from "../../api/production";
-import { getRawMaterials, type RawMaterial } from "../../api/rawMaterials";
-import Pagination from "../../components/Pagination";
+} from "../../../api/production";
+import { getRawMaterials, type RawMaterial } from "../../../api/rawMaterials";
+import Pagination from "../../../components/Pagination";
 
 const formatCurrency = (amount: number) =>
   new Intl.NumberFormat("en-IN", {
@@ -98,11 +98,11 @@ function Production() {
   const hasFilters = Boolean(rawMaterialId || startDate || endDate);
 
   return (
-    <div className="space-y-7">
+    <div className="mx-auto max-w-7xl space-y-7 p-4 sm:p-6 lg:p-8">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
         <div>
           <p className="text-sm text-[#8b887e]">Inventory &amp; Operations</p>
-          <h1 className="font-display text-3xl text-[#0b3522]">Production</h1>
+          <h1 className="font-display font-display text-2xl font-semibold text-[#0b3522]">Production</h1>
           <p className="mt-1 text-sm text-[#77746b]">
             Convert valued bulk fragrance into finished bottles with an auditable cost record.
           </p>

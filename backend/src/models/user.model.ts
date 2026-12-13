@@ -1,6 +1,7 @@
 import mongoose, { Model, Schema } from "mongoose";
 import bcrypt from "bcrypt";
 import jwt, { type SignOptions } from "jsonwebtoken";
+import { getRuntimeConfig } from "../config/environment.js";
 
 interface IUser {
   fullName: string;
@@ -69,8 +70,8 @@ userSchema.methods.isPasswordCorrect = async function(password: string) {
 }
 
 userSchema.methods.generateAccessToken = function (): string {
-  const secret = process.env.ACCESS_TOKEN_SECRET;
-  const expiry = process.env.ACCESS_TOKEN_EXPIRY;
+  const { accessTokenSecret: secret, accessTokenExpiry: expiry } =
+    getRuntimeConfig().auth;
 
   if (!secret) {
     throw new Error("ACCESS_TOKEN_SECRET is not defined");
@@ -95,8 +96,8 @@ userSchema.methods.generateAccessToken = function (): string {
 };
 
 userSchema.methods.generateRefreshToken = function (): string {
-  const secret = process.env.REFRESH_TOKEN_SECRET;
-  const expiry = process.env.REFRESH_TOKEN_EXPIRY;
+  const { refreshTokenSecret: secret, refreshTokenExpiry: expiry } =
+    getRuntimeConfig().auth;
 
   if (!secret) {
     throw new Error("REFRESH_TOKEN_SECRET is not defined");

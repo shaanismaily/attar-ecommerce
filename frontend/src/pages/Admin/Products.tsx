@@ -1,17 +1,22 @@
 import { useMemo, useState } from "react";
-import { Eye, EyeOff, PackagePlus, Search, Trash2, X } from "lucide-react";
+import { Eye, EyeOff, PackagePlus, Pencil, Search, Trash2, X } from "lucide-react";
 import {
   createProduct,
   deleteProduct,
   updateProduct,
+  updateProductImages,
   type CreateProductData,
+  type Product,
+  type UpdateProductData,
 } from "../../api/products";
 import ProductForm from "../../components/ProductForm";
 import useCollections from "../../hooks/useCollection";
 import useProducts from "../../hooks/useProducts";
+import { updateVariant, type UpdateVariantData } from "../../api/variants";
 
 function Products() {
   const [formOpened, setFormOpened] = useState(false);
+  const [editingProduct, setEditingProduct] = useState<Product | null>(null);
   const [query, setQuery] = useState("");
   const [actionError, setActionError] = useState<string | null>(null);
   const [workingId, setWorkingId] = useState<string | null>(null);
@@ -32,7 +37,39 @@ function Products() {
   const addProduct = async (data: CreateProductData) => {
     await createProduct(data);
     await refetch();
+    closeForm();
+  };
+  const closeForm = () => {
     setFormOpened(false);
+    setEditingProduct(null);
+  };
+  const openCreateForm = () => {
+    setEditingProduct(null);
+    setFormOpened(true);
+  };
+  const openEditForm = (product: Product) => {
+    setActionError(null);
+    setEditingProduct(product);
+    setFormOpened(true);
+  };
+  const editProduct = async (data: UpdateProductData) => {
+    if (!editingProduct) return;
+    await updateProduct(editingProduct._id, data);
+    await refetch();
+    closeForm();
+  };
+  const editVariant = async (
+    variantId: string,
+    data: UpdateVariantData,
+  ) => {
+    await updateVariant(data, variantId);
+    await refetch();
+  };
+  const editProductImages = async (images: File[]) => {
+    if (!editingProduct) return [];
+    const response = await updateProductImages(editingProduct._id, images);
+    await refetch();
+    return response.data.data.images;
   };
   const togglePublished = async (id: string, isPublished: boolean) => {
     setActionError(null);
@@ -81,7 +118,7 @@ function Products() {
         </div>
         <button
           type="button"
-          onClick={() => setFormOpened((opened) => !opened)}
+          onClick={() => (formOpened ? closeForm() : openCreateForm())}
           className="btn-primary flex w-fit items-center gap-2 px-5 py-3"
         >
           <PackagePlus size={16} /> {formOpened ? "Close form" : "Add product"}
@@ -95,40 +132,62 @@ function Products() {
                 className="text-2xl text-[#173a28]"
                 style={{ fontFamily: "var(--font-display)" }}
               >
-                New product
+                {editingProduct ? "Edit product" : "New product"}
               </h2>
               <p className="mt-1 text-sm text-[#777]">
-                Every product needs a category, image, and at least one bottle
-                size.
+                {editingProduct
+                  ? "Update the catalogue details customers see."
+                  : "Every product needs a category, image, and at least one bottle size."}
               </p>
             </div>
             <button
-              onClick={() => setFormOpened(false)}
+              onClick={closeForm}
               className="p-1 text-[#888]"
               aria-label="Close product form"
             >
               <X size={20} />
             </button>
           </div>
-          <ProductForm
-            categories={collections.filter((collection) => collection.isActive)}
-            onSubmit={addProduct}
-            onCancel={() => setFormOpened(false)}
-          />
+          {editingProduct ? (
+            <ProductForm
+              key={editingProduct._id}
+              mode="edit"
+              product={editingProduct}
+              categories={collections.filter(
+                (collection) =>
+                  collection.isActive ||
+                  collection._id === editingProduct.category._id,
+              )}
+              onSubmit={editProduct}
+              onUpdateVariant={editVariant}
+              onUpdateImages={editProductImages}
+              onCancel={closeForm}
+            />
+          ) : (
+            <ProductForm
+              key="new-product"
+              categories={collections.filter((collection) => collection.isActive)}
+              onSubmit={addProduct}
+              onCancel={closeForm}
+            />
+          )}
         </section>
       )}
       <div className="border border-[#e5e1d7] bg-white">
         <div className="flex flex-col gap-4 border-b border-[#eeeae1] p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="relative max-w-sm flex-1">
+            <div className="mr-4">
             <Search
               className="absolute left-3 top-1/2 -translate-y-1/2 text-[#aaa]"
               size={17}
             />
+
+            </div>
             <input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
               placeholder="Search products or categories"
-              className="input-luxury py-2.5 pl-10"
+              className="input-luxury py-2.5 pl-15"
             />
           </div>
           <p className="text-xs text-[#888]">
@@ -229,6 +288,15 @@ function Products() {
                       </td>
                       <td className="px-5 py-3.5">
                         <div className="flex justify-end gap-1">
+                          <button
+                            disabled={busy}
+                            onClick={() => openEditForm(product)}
+                            title="Edit product"
+                            aria-label={`Edit ${product.name}`}
+                            className="flex items-center gap-1 rounded px-2 py-2 text-xs font-medium text-[#777] hover:bg-[#f0ede6] hover:text-[#0F5132] disabled:opacity-40"
+                          >
+                            <Pencil size={16} /> Edit
+                          </button>
                           <button
                             disabled={busy}
                             onClick={() =>

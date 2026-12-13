@@ -26,7 +26,7 @@ export type CreateProductVariant = {
   isAvailable: boolean;
 };
 
-type Image = {
+export type ProductImage = {
   url: string;
   publicId: string;
 };
@@ -62,7 +62,7 @@ export type Product = {
 
   gender: Gender;
 
-  images: Image[];
+  images: ProductImage[];
   category: Category;
   variants: Variant[];
 
@@ -190,6 +190,16 @@ export const createProduct = (data: CreateProductData) => {
 
 export const updateProduct = (productId: string, data: UpdateProductData) =>
   client.patch<ApiResponse<AdminProduct>>(`/admin/products/${productId}`, data);
+
+export const updateProductImages = (productId: string, images: File[]) => {
+  const formData = new FormData();
+  images.forEach((image) => formData.append("images", image));
+
+  return client.patch<ApiResponse<AdminProduct>>(
+    `/admin/products/${productId}/images`,
+    formData,
+  );
+};
 
 export const deleteProduct = (productId: string) =>
   client.delete<ApiResponse<AdminProduct>>(`/admin/products/${productId}`);

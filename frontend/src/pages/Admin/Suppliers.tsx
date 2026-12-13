@@ -36,6 +36,7 @@ function Suppliers() {
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
@@ -206,6 +207,7 @@ function Suppliers() {
 
     setError("");
     setSuccess("");
+    setUpdatingStatusId(supplier._id);
 
     try {
       const response = await deactivateSupplier(supplier._id);
@@ -225,6 +227,34 @@ function Suppliers() {
           ? err.message
           : "Unable to deactivate supplier."
       );
+    } finally {
+      setUpdatingStatusId(null);
+    }
+  };
+
+  const handleReactivate = async (supplier: Supplier) => {
+    setError("");
+    setSuccess("");
+    setUpdatingStatusId(supplier._id);
+
+    try {
+      const response = await updateSupplier(supplier._id, { isActive: true });
+
+      setSuppliers((previous) =>
+        previous.map((item) =>
+          item._id === supplier._id ? response.data.data : item
+        )
+      );
+
+      setSuccess(`${supplier.name} has been reactivated.`);
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Unable to reactivate supplier."
+      );
+    } finally {
+      setUpdatingStatusId(null);
     }
   };
 
@@ -429,13 +459,28 @@ function Suppliers() {
 
                   {supplier.isActive && (
                     <button
+                      disabled={updatingStatusId === supplier._id}
                       onClick={() =>
                         void handleDeactivate(supplier)
                       }
-                      className="flex items-center gap-2 rounded-lg border border-[#e5e1d7] px-3 py-2 text-xs font-medium text-gray-500 transition hover:border-red-300 hover:text-red-600"
+                      className="flex items-center gap-2 rounded-lg border border-[#e5e1d7] px-3 py-2 text-xs font-medium text-gray-500 transition hover:border-red-300 hover:text-red-600 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       <Power size={14} />
-                      Deactivate
+                      {updatingStatusId === supplier._id
+                        ? "Deactivating..."
+                        : "Deactivate"}
+                    </button>
+                  )}
+                  {!supplier.isActive && (
+                    <button
+                      disabled={updatingStatusId === supplier._id}
+                      onClick={() => void handleReactivate(supplier)}
+                      className="flex items-center gap-2 rounded-lg border border-[#0F5132]/30 px-3 py-2 text-xs font-medium text-[#0F5132] transition hover:border-[#0F5132] hover:bg-[#f3f8f4] disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <Power size={14} />
+                      {updatingStatusId === supplier._id
+                        ? "Reactivating..."
+                        : "Reactivate"}
                     </button>
                   )}
                 </div>

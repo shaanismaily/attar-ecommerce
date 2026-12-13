@@ -74,6 +74,9 @@ web_modules/
 .env.test
 .env.production
 
+# Multer upload staging is recreated at runtime and must never be committed.
+public/temp/
+
 # parcel-bundler cache (https://parceljs.org/)
 .cache
 .parcel-cache

@@ -16,9 +16,6 @@ function Cart() {
   const cartMergeError = location.state?.cartMergeError as string | undefined;
 
   const cartTotal = cart?.totalAmount ?? 0;
-  const shipping = cartTotal >= 599 ? 0 : 60;
-  const tax = (cartTotal * 0.03).toFixed(2);
-  const grandTotal = cartTotal + shipping + Number(tax);
 
   if (loading && !cart) return <CartLoadingState />;
   if (error && !cart) return <CartErrorState error={error} onRetry={() => void refetch()} />;
@@ -41,7 +38,7 @@ function Cart() {
               {cart.items.map((item) => <CartItem key={`${item.product.slug}-${item.variant.volume}`} item={item} isAuthenticated={authStatus} onRemove={(id) => void removeFromCart(id)} onUpdateQuantity={(id, quantity) => void updateItemQuantity(id, quantity)} />)}
             </div>
           </div>
-          <CartSummary cartTotal={cartTotal} shipping={shipping} tax={tax} grandTotal={grandTotal} />
+          <CartSummary cartTotal={cartTotal} />
         </div>
       </div>
     </div>
