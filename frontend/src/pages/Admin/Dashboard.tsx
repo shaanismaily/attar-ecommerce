@@ -59,7 +59,7 @@ function Dashboard() {
     products,
     totalProducts,
     loading: productsLoading,
-  } = useProducts({ limit: 5, sortBy: "newest" });
+  } = useProducts({ limit: 5, sortBy: "newest", includeDrafts: true });
 
   const { collections, loading: categoriesLoading } = useCollections();
 

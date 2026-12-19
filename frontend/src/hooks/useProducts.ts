@@ -1,6 +1,12 @@
 import { useEffect, useCallback, useState } from "react";
 import axios from "axios";
-import { getProducts, type Gender, type Product, type SortOption } from "../api/products";
+import {
+  getAdminProducts,
+  getProducts,
+  type Gender,
+  type Product,
+  type SortOption,
+} from "../api/products";
 
 export type ProductQueryParams = {
   page?: number;
@@ -14,6 +20,7 @@ export type ProductQueryParams = {
   gender?: Gender | Gender[];
   minPrice?: number;
   maxPrice?: number;
+  includeDrafts?: boolean;
 };
 
 export default function useProducts(params?: ProductQueryParams) {
@@ -36,6 +43,7 @@ export default function useProducts(params?: ProductQueryParams) {
     gender,
     minPrice,
     maxPrice,
+    includeDrafts = false,
   } = params ?? {};
 
   const refetch = useCallback(
@@ -46,7 +54,8 @@ export default function useProducts(params?: ProductQueryParams) {
       setError(null);
 
       try {
-        const response = await getProducts(
+        const getProductList = includeDrafts ? getAdminProducts : getProducts;
+        const response = await getProductList(
           {
             page,
             limit,
@@ -102,6 +111,7 @@ export default function useProducts(params?: ProductQueryParams) {
       gender,
       minPrice,
       maxPrice,
+      includeDrafts,
     ],
   );
 

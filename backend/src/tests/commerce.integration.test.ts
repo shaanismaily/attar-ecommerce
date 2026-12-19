@@ -59,6 +59,22 @@ const request = async (path: string, options: RequestOptions = {}) => {
 
 const todayInUtc = () => new Date().toISOString().slice(0, 10);
 
+const assertCustomerOrderDoesNotExposeValuation = (
+  order: Record<string, unknown>
+) => {
+  assert.equal("totalCost" in order, false);
+  assert.equal("grossProfit" in order, false);
+  assert.ok(Array.isArray(order.orderItems));
+
+  for (const item of order.orderItems) {
+    assert.ok(item && typeof item === "object");
+    const orderItem = item as Record<string, unknown>;
+    assert.equal("unitCost" in orderItem, false);
+    assert.equal("totalCost" in orderItem, false);
+    assert.equal("grossProfit" in orderItem, false);
+  }
+};
+
 before(async () => {
   // These values deliberately replace process-local test configuration before
   // importing the HTTP app. The test never uses a business URI.
@@ -331,7 +347,9 @@ test("online orders use server totals, aggregate duplicates, enforce authorizati
     shippingCharge: number;
     totalAmount: number;
     paymentMethod: string;
-    orderItems: Array<{ quantity: number; subtotal: number; totalCost: number }>;
+    orderItems: Array<{ quantity: number; subtotal: number }>;
+    totalCost?: number;
+    grossProfit?: number;
   };
   assert.equal(order.subtotal, 300);
   assert.equal(order.shippingCharge, 0);
@@ -340,8 +358,40 @@ test("online orders use server totals, aggregate duplicates, enforce authorizati
   assert.equal(order.orderItems.length, 1);
   assert.equal(order.orderItems[0]?.quantity, 3);
   assert.equal(order.orderItems[0]?.subtotal, 300);
-  assert.equal(order.orderItems[0]?.totalCost, 150);
+  assertCustomerOrderDoesNotExposeValuation(
+    order as unknown as Record<string, unknown>
+  );
+
+  const persistedOrder = await Order.findById(order._id).lean();
+  assert.equal(persistedOrder?.totalCost, 150);
+  assert.equal(persistedOrder?.grossProfit, 150);
+  assert.equal(persistedOrder?.orderItems[0]?.totalCost, 150);
   assert.equal((await Variant.findById(variant._id).lean())?.stock, 3);
+
+  const customerOrderList = await request("/orders/me", { token: shopperToken });
+  assert.equal(customerOrderList.status, 200);
+  const customerListedOrder = (customerOrderList.body.data as Array<Record<string, unknown>>)
+    .find((candidate) => candidate._id === order._id);
+  assert.ok(customerListedOrder);
+  assertCustomerOrderDoesNotExposeValuation(customerListedOrder);
+
+  const customerOrderDetail = await request(`/orders/${order._id}`, { token: shopperToken });
+  assert.equal(customerOrderDetail.status, 200);
+  const customerDetailedOrder = customerOrderDetail.body.data as Record<string, unknown>;
+  assertCustomerOrderDoesNotExposeValuation(customerDetailedOrder);
+
+  const adminOrderList = await request("/admin/orders", { token: adminToken });
+  assert.equal(adminOrderList.status, 200);
+  const adminListedOrder = (
+    adminOrderList.body.data as { orders: Array<Record<string, unknown>> }
+  ).orders.find((candidate) => candidate._id === order._id);
+  assert.ok(adminListedOrder);
+  assert.equal(adminListedOrder.totalCost, 150);
+  assert.equal(adminListedOrder.grossProfit, 150);
+  assert.equal(
+    (adminListedOrder.orderItems as Array<Record<string, unknown>>)[0]?.totalCost,
+    150
+  );
 
   const cancelResult = await request(`/orders/${order._id}/cancel`, {
     method: "PATCH",
