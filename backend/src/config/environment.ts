@@ -1,4 +1,11 @@
-import "dotenv/config";
+import dotenv from "dotenv";
+
+// Isolated tests set their own process-local configuration before importing
+// the app. Never load a developer's .env in those processes: doing so could
+// make a test's disconnected-database path target a real database.
+if (process.env.NODE_ENV !== "test") {
+  dotenv.config();
+}
 
 export const DEFAULT_MONGODB_DB_NAME = "ismailyattar";
 

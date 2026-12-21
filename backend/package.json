@@ -9,7 +9,7 @@
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
     "build": "tsc",
-    "test": "tsx --test src/**/*.test.ts"
+    "test": "node --import ./scripts/test-environment.mjs ./node_modules/tsx/dist/cli.mjs --test src/**/*.test.ts"
   },
   "author": "Muhammad Shaan",
   "license": "ISC",

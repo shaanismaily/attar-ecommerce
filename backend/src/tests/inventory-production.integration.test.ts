@@ -121,6 +121,22 @@ test(
         { expiresIn: "1h" }
       );
       const authHeaders = { Authorization: `Bearer ${adminToken}` };
+      const shopper = await User.create({
+        fullName: "Isolated Shopper",
+        email: "isolated-shopper@example.test",
+        password: "safe-test-shopper-password",
+        role: "user",
+      });
+      const shopperToken = jwt.sign(
+        {
+          _id: shopper._id.toString(),
+          email: shopper.email,
+          fullName: shopper.fullName,
+          role: shopper.role,
+        },
+        process.env.ACCESS_TOKEN_SECRET!,
+        { expiresIn: "1h" }
+      );
 
       const category = await Category.create({
         name: "Isolated Test Category",
@@ -418,6 +434,42 @@ test(
         "averageCostPerUnit" in publicCatalogue.body.data.products[0]!.variants[0]!,
         false
       );
+
+      // Staff must be able to finish an unpublished product in the protected
+      // admin catalogue, while the public catalogue must keep it hidden.
+      const adminCatalogue = await request<{
+        products: Array<{
+          _id: string;
+          isPublished: boolean;
+          variants: Array<Record<string, unknown>>;
+        }>;
+        totalProducts: number;
+      }>("/admin/products?limit=10", { headers: authHeaders });
+      assert.equal(adminCatalogue.response.status, 200);
+      assert.equal(adminCatalogue.body.data.totalProducts, 2);
+      assert.deepEqual(
+        new Set(adminCatalogue.body.data.products.map((product) => product._id)),
+        new Set([productId, unpublishedProduct.body.data.product._id])
+      );
+      const returnedDraft = adminCatalogue.body.data.products.find(
+        (product) => product._id === unpublishedProduct.body.data.product._id
+      );
+      assert.equal(returnedDraft?.isPublished, false);
+      assert.equal(
+        "averageCostPerUnit" in returnedDraft!.variants[0]!,
+        false
+      );
+
+      const anonymousAdminCatalogue = await request<unknown>(
+        "/admin/products?limit=10"
+      );
+      assert.equal(anonymousAdminCatalogue.response.status, 401);
+
+      const shopperAdminCatalogue = await request<unknown>(
+        "/admin/products?limit=10",
+        { headers: { Authorization: `Bearer ${shopperToken}` } }
+      );
+      assert.equal(shopperAdminCatalogue.response.status, 403);
 
       const malformedJson = await request<unknown>("/suppliers", {
         method: "POST",

@@ -915,7 +915,8 @@ const deleteProduct = asyncHandler(async (req, res) => {
     .json(new ApiResponse(200, archivedProduct, "Product archived successfully"));
 });
 
-const getProducts = asyncHandler(async (req, res) => {
+const createGetProductsHandler = (includeUnpublished: boolean) =>
+  asyncHandler(async (req, res) => {
   const {
     page = "1",
     limit = "10",
@@ -942,7 +943,12 @@ const getProducts = asyncHandler(async (req, res) => {
   // Product-level filters
   // ------------------------------------------
 
-  const filter: Record<string, unknown> = { isPublished: true };
+  // Public catalogue callers must never discover drafts. The protected admin
+  // catalogue route uses the same safe response projection, but includes
+  // unpublished records so staff can finish and publish them.
+  const filter: Record<string, unknown> = includeUnpublished
+    ? {}
+    : { isPublished: true };
 
   // Search
   if (typeof query === "string" && query.trim()) {
@@ -1270,11 +1276,15 @@ const getProducts = asyncHandler(async (req, res) => {
   ]);
 
   const priceRangeResult = await Product.aggregate([
-    {
-      $match: {
-        isPublished: true,
-      },
-    },
+    ...(includeUnpublished
+      ? []
+      : [
+          {
+            $match: {
+              isPublished: true,
+            },
+          },
+        ]),
     {
       $lookup: {
         from: "variants",
@@ -1321,7 +1331,10 @@ const getProducts = asyncHandler(async (req, res) => {
       "Products fetched successfully"
     )
   );
-});
+  });
+
+const getProducts = createGetProductsHandler(false);
+const getAdminProducts = createGetProductsHandler(true);
 
 const getProduct = asyncHandler(async (req, res) => {
   const { slug } = req.params;
@@ -1542,6 +1555,7 @@ export {
   updateProductImages,
   updateProduct,
   deleteProduct,
+  getAdminProducts,
   getProducts,
   getProduct,
   getFeaturedProduct,
