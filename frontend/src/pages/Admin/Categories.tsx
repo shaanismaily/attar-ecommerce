@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent, type FormEvent } from "react";
+import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { ImagePlus, Pencil, Plus, Power, Trash2, X } from "lucide-react";
 import {
   createCategory,
@@ -17,6 +17,22 @@ const SUPPORTED_IMAGE_TYPES = new Set([
   "image/avif",
 ]);
 
+const getImageValidationError = (selectedImage: File | null, imageRequired: boolean) => {
+  if (!selectedImage) {
+    return imageRequired ? "Please choose an image for the category." : null;
+  }
+
+  if (!SUPPORTED_IMAGE_TYPES.has(selectedImage.type)) {
+    return "Choose a JPG, PNG, WebP, or AVIF image.";
+  }
+
+  if (selectedImage.size > MAX_IMAGE_BYTES) {
+    return "The image must be 5 MB or smaller.";
+  }
+
+  return null;
+};
+
 function Categories() {
   const { collections, loading, error, refetch } = useCollections({
     includeInactive: true,
@@ -32,12 +48,21 @@ function Categories() {
   const [isActive, setIsActive] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
+
+  const resetImageSelection = () => {
+    setImage(null);
+    setImageError(null);
+
+    if (imageInputRef.current) {
+      imageInputRef.current.value = "";
+    }
+  };
 
   const resetForm = () => {
     setName("");
     setDescription("");
-    setImage(null);
-    setImageError(null);
+    resetImageSelection();
     setIsActive(true);
     setEditingCategory(null);
     setOpen(false);
@@ -52,46 +77,34 @@ function Categories() {
     setEditingCategory(category);
     setName(category.name);
     setDescription(category.description);
-    setImage(null);
-    setImageError(null);
+    resetImageSelection();
     setIsActive(category.isActive);
     setMessage(null);
     setOpen(true);
   };
 
   const selectImage = (event: ChangeEvent<HTMLInputElement>) => {
-    const selectedImage = event.target.files?.[0] ?? null;
-    event.target.value = "";
+    const selectedImage = event.currentTarget.files?.[0] ?? null;
 
     if (!selectedImage) {
-      setImage(null);
-      setImageError(null);
+      // Closing the native picker does not mean the user cancelled the form.
+      // Keep an existing selection so it can still be submitted or retried.
       return;
     }
 
-    if (!SUPPORTED_IMAGE_TYPES.has(selectedImage.type)) {
-      setImage(null);
-      setImageError("Choose a JPG, PNG, WebP, or AVIF image.");
-      return;
-    }
-
-    if (selectedImage.size > MAX_IMAGE_BYTES) {
-      setImage(null);
-      setImageError("The image must be 5 MB or smaller.");
-      return;
-    }
-
+    // Keep the native FileList and React state in sync. Clearing the input here
+    // made Chrome reject creates as "Please select a file" before submit ran.
     setImage(selectedImage);
-    setImageError(null);
+    setImageError(getImageValidationError(selectedImage, true));
   };
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
 
-    if (imageError) return;
-
-    if (!editingCategory && !image) {
-      setMessage("Please choose an image for the category.");
+    const imageValidationError = getImageValidationError(image, !editingCategory);
+    if (imageValidationError) {
+      setImageError(imageValidationError);
+      if (!image) setMessage(imageValidationError);
       return;
     }
 
@@ -261,11 +274,14 @@ function Categories() {
                       : "Choose image")}
                 </span>
                 <input
-                  required={!isEditing}
+                  ref={imageInputRef}
                   type="file"
                   accept="image/jpeg,image/png,image/webp,image/avif"
                   onChange={selectImage}
                   className="sr-only"
+                  aria-required={!isEditing}
+                  aria-invalid={Boolean(imageError)}
+                  aria-describedby={imageError ? "category-image-error" : undefined}
                 />
               </span>
               {isEditing && (
@@ -274,7 +290,11 @@ function Categories() {
                 </span>
               )}
               {imageError && (
-                <span role="alert" className="mt-2 block text-xs text-red-500">
+                <span
+                  id="category-image-error"
+                  role="alert"
+                  className="mt-2 block text-xs text-red-500"
+                >
                   {imageError}
                 </span>
               )}
