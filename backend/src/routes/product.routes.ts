@@ -6,6 +6,7 @@ import {
     updateProductImages,
     updateProduct,
     deleteProduct,
+    getAdminProducts,
     getProducts,
     getProduct,
     getFeaturedProduct
@@ -20,6 +21,7 @@ router.get("/products/featured", getFeaturedProduct);
 router.get("/products/:slug", getProduct);
 
 // Only admin can modify products
+router.get("/admin/products", verifyJWT, verifyAdmin, getAdminProducts);
 router.post("/admin/products", verifyJWT, verifyAdmin, upload.array("images", 5), createProduct);
 router.patch("/admin/products/:productId/images", verifyJWT, verifyAdmin, upload.array("images", 5), updateProductImages);
 router.patch("/admin/products/:productId", verifyJWT, verifyAdmin, updateProduct);

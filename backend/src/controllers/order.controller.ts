@@ -35,6 +35,12 @@ type CheckoutLine = {
   quantity: number;
 };
 
+// These immutable valuation snapshots are needed for internal reporting, but
+// reveal procurement cost and margin. Customer order endpoints must never
+// select or serialize them.
+const customerOrderProjection =
+  "-totalCost -grossProfit -orderItems.unitCost -orderItems.totalCost -orderItems.grossProfit";
+
 const toPaise = (amount: number) => Math.round((amount + Number.EPSILON) * 100);
 const fromPaise = (amountPaise: number) => amountPaise / 100;
 const roundUnitCost = (value: number) => Number(value.toFixed(4));
@@ -357,6 +363,7 @@ const createOrder = asyncHandler(async (req: Request, res: Response) => {
   }
 
   const createdOrder = await Order.findById(createdOrderId)
+    .select(customerOrderProjection)
     .populate("orderItems.product", "name slug images")
     .populate("orderItems.variant", "volume price stock");
 
@@ -371,6 +378,7 @@ const createOrder = asyncHandler(async (req: Request, res: Response) => {
 
 const getUserOrders = asyncHandler(async (req: Request, res: Response) => {
   const orders = await Order.find({ orderedBy: req.user!._id })
+    .select(customerOrderProjection)
     .sort({ createdAt: -1 })
     .populate("orderItems.product", "name slug images")
     .populate("orderItems.variant", "volume price stock");
@@ -381,6 +389,7 @@ const getUserOrders = asyncHandler(async (req: Request, res: Response) => {
 const getOrder = asyncHandler(async (req: Request, res: Response) => {
   const orderId = getOrderIdParam(req.params.orderId);
   const order = await Order.findById(orderId)
+    .select(customerOrderProjection)
     .populate("orderItems.product", "name slug images")
     .populate("orderItems.variant", "volume price stock");
 

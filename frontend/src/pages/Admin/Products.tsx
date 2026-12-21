@@ -22,6 +22,7 @@ function Products() {
   const [workingId, setWorkingId] = useState<string | null>(null);
   const { products, totalProducts, refetch, loading, error } = useProducts({
     limit: 50,
+    includeDrafts: true,
   });
   const { collections } = useCollections();
   const filteredProducts = useMemo(

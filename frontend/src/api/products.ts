@@ -157,6 +157,15 @@ export const getProducts = (
     signal,
   });
 
+export const getAdminProducts = (
+  params?: Record<string, unknown>,
+  signal?: AbortSignal,
+) =>
+  client.get<ApiResponse<ProductListResponse>>("/admin/products", {
+    params,
+    signal,
+  });
+
 export const getProduct = (slug: string) =>
   client.get<ApiResponse<ProductDetailResponse>>(`/products/${slug}`);
 
