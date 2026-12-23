@@ -203,6 +203,14 @@ const createActorsAndVariant = async (stock = 10) => {
   };
 };
 
+test("refresh without a valid token returns 401 even when the request has no body", async () => {
+  for (const body of [undefined, {}, { refreshToken: 123 }, { refreshToken: "" }]) {
+    const result = await request("/users/refresh-token", { method: "POST", body });
+    assert.equal(result.status, 401);
+    assert.equal(result.body.success, false);
+  }
+});
+
 test("POS records negotiated pricing, receipt snapshots, stock and customer linkage", async () => {
   const { adminToken, variant } = await createActorsAndVariant();
 
