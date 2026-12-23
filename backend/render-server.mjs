@@ -93,4 +93,8 @@ if (missing.length > 0) {
     return res.status(500).json({ success: false, message: "Internal server error" });
   });
 }
-server.listen(port, "0.0.0.0", () => console.log("SHAAN staging HTTP server listening"));
+const httpServer = server.listen(port, "0.0.0.0", () => console.log("SHAAN staging HTTP server listening"));
+
+// Keep connections open longer than the Render proxy's idle timeout.
+httpServer.keepAliveTimeout = 120_000;
+httpServer.headersTimeout = 121_000;
